@@ -1,0 +1,10 @@
+# Server manifest. Discovered automatically from servers/*/server.toml.
+name = "__NAME__"                       # must equal the folder name
+description = "__NAME__ MCP server"
+memory_mb = 512
+timeout_seconds = 25
+# reserved_concurrency = 5              # optional cap on concurrent executions
+# scopes = ["read", "write"]            # optional extra scopes on this server's resource server
+# parameters = ["/mcp/__NAME__/api-key"] # SSM parameters this server may read (SecureString)
+# [environment]                         # optional non-secret environment variables
+# LOG_LEVEL = "INFO"

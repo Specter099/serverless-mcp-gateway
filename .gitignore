@@ -8,3 +8,6 @@ cdk.context.json
 node_modules/
 .env
 .DS_Store
+.scratch/
+build/
+PR_BODY.md

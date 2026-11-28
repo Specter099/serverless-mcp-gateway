@@ -1,59 +1,53 @@
 #!/usr/bin/env python3
+"""CDK entry point: ``{prefix}-auth`` (Cognito) and ``{prefix}-gateway`` (API + servers)."""
+
+from __future__ import annotations
+
 import os
+from pathlib import Path
 
 import aws_cdk as cdk
 from cdk_nag import AwsSolutionsChecks
 
-from config import SERVERS
-from stacks.auth_stack import AuthStack
-from stacks.gateway_stack import GatewayStack
-from stacks.servers_stack import ServersStack
-from stacks.shared_stack import SharedStack
+from infra.auth_stack import AuthStack
+from infra.config import ROOT, load_config
+from infra.gateway_stack import GatewayStack
+from infra.servers import SERVERS_DIR, discover
 
-DEFAULT_CALLBACKS = ["http://localhost:6274/oauth/callback"]  # MCP Inspector
+DEFAULT_ASSET_ROOT = ROOT / "build"
 
 
-def build_app(nag: bool = True, env: cdk.Environment | None = None) -> cdk.App:
-    app = cdk.App()
+def build_app(
+    *,
+    env: cdk.Environment | None = None,
+    context: dict | None = None,
+    asset_root: Path | None = None,
+    servers_dir: Path | None = None,
+    nag: bool = True,
+) -> cdk.App:
+    app = cdk.App(context=context or {})
     env = env or cdk.Environment(
         account=os.getenv("CDK_DEFAULT_ACCOUNT"), region=os.getenv("CDK_DEFAULT_REGION")
     )
-    if not env.account:
+    if not env.account or not env.region:
         raise SystemExit(
-            "No AWS account resolved. Configure AWS credentials or set "
-            "CDK_DEFAULT_ACCOUNT and CDK_DEFAULT_REGION."
+            "No AWS account/region resolved. Configure AWS credentials, or for a credential-free "
+            "synth set CDK_DEFAULT_ACCOUNT and CDK_DEFAULT_REGION (make synth does this)."
         )
-    prefix = app.node.try_get_context("name_prefix") or "mcp"
-    callbacks = app.node.try_get_context("callback_urls") or DEFAULT_CALLBACKS
+    config = load_config(app)
+    servers = discover(servers_dir or SERVERS_DIR)
+    assets = Path(app.node.try_get_context("asset_root") or asset_root or DEFAULT_ASSET_ROOT)
 
-    auth = AuthStack(
+    auth = AuthStack(app, f"{config.name_prefix}-auth", config=config, servers=servers, env=env)
+    GatewayStack(
         app,
-        f"{prefix}-auth",
-        servers=SERVERS,
-        callback_urls=callbacks,
-        # Cognito domain prefixes are unique per region; the account id makes it so.
-        domain_prefix=f"{prefix}-{env.account}",
-        env=env,
-    )
-    gateway = GatewayStack(
-        app,
-        f"{prefix}-gateway",
+        f"{config.name_prefix}-gateway",
+        config=config,
+        servers=servers,
         user_pool=auth.user_pool,
-        client=auth.client,
-        scopes=list(auth.scopes.values()),
+        asset_root=assets,
         env=env,
     )
-    shared = SharedStack(app, f"{prefix}-shared", env=env)
-    ServersStack(
-        app,
-        f"{prefix}-servers",
-        servers=SERVERS,
-        api=gateway.api,
-        authorizer=gateway.authorizer,
-        layer=shared.layer,
-        env=env,
-    )
-
     if nag:
         cdk.Aspects.of(app).add(AwsSolutionsChecks(verbose=True))
     return app

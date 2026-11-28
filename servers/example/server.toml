@@ -1,0 +1,4 @@
+name = "example"
+description = "Example MCP server with echo and add tools"
+memory_mb = 512
+timeout_seconds = 25
