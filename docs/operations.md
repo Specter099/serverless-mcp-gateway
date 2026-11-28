@@ -14,7 +14,7 @@ account and Region are in the environment.
 
    ```bash
    cd ~/serverless-mcp-gateway
-   npx --yes aws-cdk@2 bootstrap
+   make bootstrap
    ```
 
 3. Deploy. `make deploy` rebuilds the layer and function assets first.

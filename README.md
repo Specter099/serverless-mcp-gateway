@@ -54,7 +54,7 @@ Node.js 22 (for the CDK CLI). Docker and AWS credentials are not needed until de
 
    ```bash
    cd ~/serverless-mcp-gateway
-   npx --yes aws-cdk@2 bootstrap
+   make bootstrap
    make deploy
    ```
 
