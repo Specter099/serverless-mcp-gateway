@@ -1,7 +1,7 @@
 """Build Lambda assets without Docker.
 
 * ``build/layer/python``: the ``mcp_gateway`` runtime package plus the
-  hash-pinned dependencies from ``requirements/runtime.lock``, installed as
+  hash-pinned dependencies from ``requirements/runtime.txt``, installed as
   binary wheels for linux/aarch64 CPython 3.13 using pip's cross-platform
   options. Nothing is compiled, so it works from any host OS/architecture.
 * ``build/functions/<name>``: each server's code plus ``run.sh`` (the Web
@@ -57,7 +57,7 @@ def build_layer(out: Path) -> None:
     site = out / "layer" / "python"
     shutil.rmtree(out / "layer", ignore_errors=True)
     site.mkdir(parents=True)
-    pip_install_for_lambda(site, ROOT / "requirements" / "runtime.lock")
+    pip_install_for_lambda(site, ROOT / "requirements" / "runtime.txt")
     shutil.copytree(
         ROOT / "runtime" / "mcp_gateway",
         site / "mcp_gateway",

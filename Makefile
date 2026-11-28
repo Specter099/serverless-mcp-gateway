@@ -7,20 +7,20 @@ CDK := npx --yes aws-cdk@2
 SYNTH_ENV := CDK_DEFAULT_ACCOUNT=$${CDK_DEFAULT_ACCOUNT:-123456789012} CDK_DEFAULT_REGION=$${CDK_DEFAULT_REGION:-us-east-1}
 LINT_PATHS := app.py infra runtime scripts servers templates tests
 
-.PHONY: help setup lock build lint audit test synth diff deploy destroy run new-server smoke clean
+.PHONY: help setup lock build lint audit test synth diff deploy destroy run new-server clean
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-12s %s\n", $$1, $$2}'
 
 setup: ## Create .venv and install the hash-pinned dev lock
 	python3 -m venv $(VENV)
-	$(PY) -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements/dev.lock
+	$(PY) -m pip install --quiet --disable-pip-version-check --require-hashes -r requirements/dev.txt
 
-lock: ## Re-resolve requirements/*.lock from requirements/*.in (with hashes)
+lock: ## Re-resolve requirements/*.txt lockfiles from requirements/*.in (with hashes)
 	$(VENV)/bin/pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
-		-o requirements/runtime.lock requirements/runtime.in
+		-o requirements/runtime.txt requirements/runtime.in
 	$(VENV)/bin/pip-compile --quiet --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url \
-		-o requirements/dev.lock requirements/dev.in
+		-o requirements/dev.txt requirements/dev.in
 
 build: ## Build the Lambda layer (linux/aarch64, cp313) and function assets into build/
 	$(PY) scripts/build.py
@@ -31,8 +31,8 @@ lint: ## ruff (lint + format check) and bandit
 	$(VENV)/bin/bandit -q -c pyproject.toml -r app.py infra runtime scripts servers
 
 audit: ## pip-audit both lockfiles (needs network)
-	$(VENV)/bin/pip-audit --progress-spinner off --require-hashes --disable-pip -r requirements/runtime.lock
-	$(VENV)/bin/pip-audit --progress-spinner off --require-hashes --disable-pip -r requirements/dev.lock
+	$(VENV)/bin/pip-audit --progress-spinner off --require-hashes --disable-pip -r requirements/runtime.txt
+	$(VENV)/bin/pip-audit --progress-spinner off --require-hashes --disable-pip -r requirements/dev.txt
 
 test: ## Unit, protocol and CDK assertion tests (no Docker, no AWS credentials)
 	$(PY) -m pytest -q

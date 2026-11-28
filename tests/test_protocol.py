@@ -243,3 +243,9 @@ def test_foreign_origin_rejected(client):
 
 def test_health_route_is_open(client):
     assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_oversized_body_rejected(client):
+    big = {"name": "echo", "arguments": {"text": "x" * (1024 * 1024 + 10)}}
+    response = modern(client, PATH, "tools/call", big, token=mint(), name="echo")
+    assert response.status_code == 413

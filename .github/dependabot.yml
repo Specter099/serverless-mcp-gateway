@@ -1,9 +1,12 @@
 version: 2
 updates:
   - package-ecosystem: pip
-    directory: /
+    directory: /requirements
     schedule:
       interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

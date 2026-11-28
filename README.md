@@ -1,74 +1,106 @@
 # serverless-mcp-gateway
 
-A reusable AWS pattern for hosting many [MCP](https://modelcontextprotocol.io) servers behind **one** Cognito user pool and **one** API Gateway, using only serverless services. Written in AWS CDK (Python).
+Host any number of [MCP](https://modelcontextprotocol.io) servers on AWS Lambda behind
+**one Cognito user pool** and **one API Gateway REST API**. Adding a server means adding
+a folder.
 
 ```
-MCP client ──OAuth 2.1 (auth code + PKCE)──▶ Cognito user pool (one resource-server scope per MCP server)
-    │
-    └─ Bearer token ─▶ API Gateway HTTP API ── JWT authorizer (issuer + client + per-route scope)
-                          ├─ /.well-known/oauth-protected-resource   (public discovery)
-                          ├─ /example/mcp  ─▶ Lambda (example server)
-                          └─ /<your-server>/mcp ─▶ Lambda (your server)
+client ──TLS 1.3──▶ API Gateway (Regional, custom domain, WAF)
+                     ├─ GET /.well-known/oauth-protected-resource/{name}/mcp   static JSON (MOCK)
+                     └─ ANY /{name}/mcp   Cognito authorizer, scope https://{domain}/{name}/mcp/invoke
+                          ▼
+                     Lambda (Python 3.13, arm64) per server
+                       Lambda Web Adapter ─▶ uvicorn ─▶ official MCP SDK (mcp v2, stateless)
+                                                       second token check incl. audience
 ```
 
-## Why this shape
-
-- **Auth once.** Servers contain no auth code. API Gateway validates the JWT and the route's scope before your Lambda runs.
-- **Least privilege per server.** Each server gets its own scope (`mcp/<name>.invoke`), so a token for one server can't call another.
-- **Adding a server is one entry.** Add a `ServerSpec` to `config.py`; the scope, Lambda, and route are generated.
-- **Pay per request.** No idle compute.
-
-## Stacks
-
-| Stack | Contents |
-|---|---|
-| `mcp-auth` | Cognito user pool (MFA required, no self-signup), resource server + scopes, hosted-UI domain, public PKCE client |
-| `mcp-gateway` | HTTP API, JWT authorizer, access logs, throttling, OAuth discovery Lambda |
-| `mcp-shared` | Lambda layer with `mcp_lite`, a small stateless MCP handler |
-| `mcp-servers` | One `McpServer` construct per entry in `config.py` (Lambda + authorized route) |
+- Servers use the official MCP Python SDK (`mcp` 2.3.0). The framework adds no protocol code.
+  One endpoint serves both the stateless 2026-07-28 protocol and the older handshake protocol.
+- Two token checks: the API Gateway Cognito authorizer checks the server's scope at the edge,
+  and the function verifies the token again (signature, issuer, expiry, `token_use`, audience,
+  scope).
+- Each server gets its own Lambda function, IAM role, log group and Cognito resource server.
+  The resource server identifier is the server's URL, which is also the token audience.
+- Each tool call produces one audit event, holding an argument digest and never the arguments.
 
 ## Quick start
 
-Requires Python 3.13+, Node 22+, and AWS credentials. Everything runs in a `.venv`.
+Commands assume the clone lives at `~/serverless-mcp-gateway`. You need Python 3.13 and
+Node.js 22 (for the CDK CLI). Docker and AWS credentials are not needed until deploy.
+
+1. Install the hash-pinned toolchain into `.venv`.
+
+   ```bash
+   cd ~/serverless-mcp-gateway
+   make setup
+   ```
+
+2. Run the tests, lint and a credential-free synth.
+
+   ```bash
+   cd ~/serverless-mcp-gateway
+   make lint test synth
+   ```
+
+3. Try the example server locally (auth off, loopback only).
+
+   ```bash
+   cd ~/serverless-mcp-gateway
+   make run SERVER=example
+   ```
+
+4. Set your domain in `gateway.toml` (`domain_name`, and `hosted_zone_id`/`hosted_zone_name`
+   or `certificate_arn`), then deploy. Bootstrap CDK once per account/Region first.
+
+   ```bash
+   cd ~/serverless-mcp-gateway
+   npx --yes aws-cdk@2 bootstrap
+   make deploy
+   ```
+
+5. Create a user and connect a client: see [docs/auth.md](docs/auth.md) and
+   [docs/operations.md](docs/operations.md).
+
+## Add a server
 
 ```bash
-cd serverless-mcp-gateway
-make setup          # creates .venv, installs deps
-make test           # unit tests + CDK assertions + cdk-nag
-npx --yes aws-cdk@2 bootstrap   # once per account/region
-make deploy
+cd ~/serverless-mcp-gateway
+make new-server NAME=my-tools
 ```
 
-Then create a user (self-signup is disabled):
+Then edit `servers/my-tools/server.py`. See [docs/adding-a-server.md](docs/adding-a-server.md).
 
-```bash
-aws cognito-idp admin-create-user --user-pool-id <UserPoolId output> --username you@example.com
-```
+## Layout
 
-Stack outputs give you the API endpoint, client ID, and the authorization/token endpoints.
+| Path | What it is |
+| --- | --- |
+| `app.py`, `infra/` | CDK app: config loading, server discovery, auth and gateway stacks |
+| `runtime/mcp_gateway/` | Runtime library in the Lambda layer: `create_server`, token verifier, audit, parameters |
+| `servers/<name>/` | One MCP server each (`server.py`, `server.toml`, optional `infra.py`, `requirements.txt`) |
+| `templates/server/` | What `make new-server` copies |
+| `scripts/` | `build.py` (layer and function assets, no Docker), `new_server.py` |
+| `requirements/` | `*.in` inputs and hash-pinned `*.txt` lockfiles |
+| `gateway.toml` | Deployment config (placeholders) |
+| `tests/` | Runtime, protocol, CDK assertion and cdk-nag tests |
 
-## Adding an MCP server
+## Make targets
 
-See [docs/adding-a-server.md](docs/adding-a-server.md). In short: copy `servers/example_server`, add a `ServerSpec` to `config.py`, `make deploy`.
-
-## Limits worth knowing
-
-- **Stateless, JSON-response only.** `mcp_lite` supports `initialize`, `ping`, `tools/list`, `tools/call`. No SSE streaming, sessions, resources, or prompts. If a server needs those, bring your own handler or see [docs/long-running.md](docs/long-running.md).
-- **No dynamic client registration.** Cognito doesn't support RFC 7591. Clients are pre-registered; see [docs/client-registration.md](docs/client-registration.md).
-- **API Gateway's integration timeout is 30 seconds** for HTTP APIs.
-- **401 responses** come from API Gateway and don't include a `resource_metadata` hint. Clients that rely on it must fall back to the well-known URL.
+`setup`, `lock`, `build`, `lint`, `audit`, `test`, `synth`, `diff`, `deploy`, `destroy`,
+`run SERVER=`, `new-server NAME=`, `clean`. Run `make help` for one-line descriptions.
 
 ## Docs
 
-- [Architecture and auth flow](docs/architecture.md)
+- [Architecture](docs/architecture.md)
 - [Adding a server](docs/adding-a-server.md)
-- [Client registration](docs/client-registration.md)
-- [Long-running and streaming servers](docs/long-running.md)
+- [Auth](docs/auth.md): Cognito, scopes, audience, client registration (CIMD and DCR)
+- [Security](docs/security.md): what the framework covers, what you must do, what is not covered
+- [Operations](docs/operations.md): deploy, users, logs, alarms, limits
+- [Live verification](docs/live-verification.md): what only a real deployment can prove
+- [Decisions](docs/decisions.md) and [Roadmap](docs/roadmap.md)
 
-## Security
+## Status
 
-`cdk-nag` (AwsSolutions pack) runs in the test suite; every suppression carries a reason. Cognito deletion protection is on and the pool is retained on stack deletion; remove both deliberately if you want a throwaway environment.
+v1. Tested in process and synthesized, but **not yet deployed**: everything in
+[docs/live-verification.md](docs/live-verification.md) is still open.
 
-## License
-
-MIT
+MIT licensed.

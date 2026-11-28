@@ -168,6 +168,19 @@ def test_metadata_route_is_public_mock_with_rfc9728_json(gateway):
     assert {".well-known", "oauth-protected-resource", "mcp"} <= paths
 
 
+def test_gateway_responses_carry_bearer_challenge(gateway):
+    responses = {
+        r["Properties"]["ResponseType"]: r["Properties"]
+        for r in _resources(gateway, "AWS::ApiGateway::GatewayResponse").values()
+    }
+    assert responses["UNAUTHORIZED"]["StatusCode"] == "401"
+    assert (
+        "Bearer error="
+        in responses["UNAUTHORIZED"]["ResponseParameters"]["gatewayresponse.header.WWW-Authenticate"]
+    )
+    assert responses["ACCESS_DENIED"]["StatusCode"] == "403"
+
+
 def test_lambda_permission_is_path_scoped(gateway):
     permissions = _resources(gateway, "AWS::Lambda::Permission")
     assert len(permissions) == len(SERVERS)  # no test-invoke permission
