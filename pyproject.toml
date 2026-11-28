@@ -1,0 +1,30 @@
+[project]
+name = "serverless-mcp-gateway"
+version = "1.0.0"
+description = "Host MCP servers on AWS Lambda behind one Cognito user pool and one API Gateway"
+requires-python = ">=3.13"
+license = "MIT"
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+extend-exclude = ["build", "cdk.out", ".scratch"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107"]
+"scripts/**" = ["S603"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["infra", "mcp_gateway", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+filterwarnings = ["error::mcp.shared.exceptions.MCPDeprecationWarning"]
+
+[tool.bandit]
+exclude_dirs = ["tests", ".venv", "build", "cdk.out", ".scratch"]
+skips = ["B101"]

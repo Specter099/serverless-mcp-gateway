@@ -1,0 +1,67 @@
+# Deployment configuration. Every key can be overridden at synth/deploy time
+# with CDK context, e.g. `-c domain_name=mcp.mydomain.dev` (lists as JSON).
+# The values below are placeholders: replace them before deploying.
+
+# Prefix for stack names: {name_prefix}-auth and {name_prefix}-gateway.
+name_prefix = "mcp"
+
+# --- Custom domain (required: there is no execute-api fallback) -------------
+# Every server is served at https://{domain_name}/{server}/mcp, which is also
+# its OAuth resource identifier and token audience.
+domain_name = "mcp.example.com"
+
+# Option A: a Route 53 public hosted zone you own. The stack creates a
+# DNS-validated certificate and the alias record. No lookups at synth time.
+hosted_zone_id = "Z0000000000000EXAMPLE"
+hosted_zone_name = "example.com"
+
+# Option B: an existing ACM certificate in the deployment region. Leave the
+# hosted zone keys empty; the stack outputs the DNS target to point at.
+certificate_arn = ""
+
+# Regional custom-domain TLS policy (aws_apigateway.SecurityPolicy member):
+# TLS 1.3 with TLS 1.2 as the minimum, forward secrecy, post-quantum key exchange.
+security_policy = "TLS13_1_2_PFS_PQ_2025_09"
+endpoint_access_mode = "STRICT"
+
+# --- API Gateway ------------------------------------------------------------
+stage_name = "v1"
+throttle_rate_limit = 20      # steady-state requests per second, whole stage
+throttle_burst_limit = 40
+log_retention_days = 30
+# Creates the regional API Gateway CloudWatch Logs role (AWS::ApiGateway::Account).
+# Access logging needs it. Set false if your account already manages it.
+manage_api_gateway_account_role = true
+
+# --- Cognito ----------------------------------------------------------------
+# Prefix for the managed login domain {prefix}.auth.{region}.amazoncognito.com.
+# Empty means "{name_prefix}-{account id}" at deploy time.
+cognito_domain_prefix = ""
+callback_urls = [
+  "http://localhost:6274/oauth/callback",       # MCP Inspector
+  "https://claude.ai/api/mcp/auth_callback",    # Claude: verify against Anthropic's connector docs
+]
+logout_urls = []
+access_token_minutes = 15
+id_token_minutes = 15
+refresh_token_days = 30
+
+# --- Lambda -----------------------------------------------------------------
+# AWS Lambda Web Adapter layer for arm64 (awslabs/aws-lambda-web-adapter).
+# {region} and {partition} are filled in at synth time. Forks in other
+# partitions must point this at a layer they can use.
+web_adapter_layer_arn = "arn:{partition}:lambda:{region}:753240598075:layer:LambdaAdapterLayerArm64:30"
+# Origins allowed to call the MCP endpoint from a browser. Requests with any
+# other Origin header are rejected (DNS-rebinding protection); requests with
+# no Origin header (server-side clients) are allowed.
+allowed_origins = []
+
+# --- WAF --------------------------------------------------------------------
+enable_waf = true
+waf_rate_limit_per_5_min = 600   # per client IP
+waf_max_body_kb = 16             # 16, 32, 48 or 64
+
+# --- Alarms -----------------------------------------------------------------
+alarm_email = ""                 # optional email subscription to the alarm topic
+alarm_latency_p90_ms = 5000
+alarm_5xx_per_5_min = 5

@@ -1,0 +1,14 @@
+# Everything needed to lint, test and synthesize locally and in CI.
+# Regenerate the lock with `make lock`.
+-r runtime.in
+aws-cdk-lib>=2.278,<3
+constructs>=10.3,<11
+cdk-nag>=2.27,<3
+pytest>=8,<10
+ruff>=0.6
+bandit>=1.8
+pip-audit>=2.7
+pip-tools>=7.4
+# Provided by the Lambda Python runtime (not packaged in the layer); needed
+# locally for the Powertools parameters utility.
+boto3>=1.35
