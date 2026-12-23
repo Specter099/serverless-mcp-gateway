@@ -293,6 +293,9 @@ class GatewayStack(Stack):
         and ``client_id_metadata_document_supported``. ``issuer`` has to be the URL this document is
         looked up under, or strict clients reject it. Tokens still carry Cognito's own issuer,
         and that is what both token checks verify.
+
+        ``openid`` is left out of ``scopes_supported``: a client that asked for an ID token would
+        find Cognito's issuer in it, not this one.
         """
         cfg = self.config
         document = {
@@ -301,22 +304,29 @@ class GatewayStack(Stack):
             "token_endpoint": f"{login_url}/oauth2/token",
             "revocation_endpoint": f"{login_url}/oauth2/revoke",
             "jwks_uri": f"{self.issuer}/.well-known/jwks.json",
-            "scopes_supported": ["openid"]
-            + [cfg.scope(spec.name, s) for spec in servers for s in (INVOKE_SCOPE, *spec.scopes)],
+            "scopes_supported": [
+                cfg.scope(spec.name, s) for spec in servers for s in (INVOKE_SCOPE, *spec.scopes)
+            ],
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "code_challenge_methods_supported": ["S256"],
             "token_endpoint_auth_methods_supported": ["none"],
             "client_id_metadata_document_supported": bool(cfg.client_metadata_urls),
+            # Only here because OpenID Connect discovery requires them.
+            "subject_types_supported": ["public"],
+            "id_token_signing_alg_values_supported": ["RS256"],
         }
-        self._static_method(
-            self.api.root.get_resource(".well-known").add_resource("oauth-authorization-server"),
-            "GET",
-            document,
-            headers={"Cache-Control": "public, max-age=300"},
-            reason="RFC 8414 authorization server metadata must be readable before a client has a token. "
-            "Static JSON from a MOCK integration; no backend, no secrets.",
-        )
+        well_known = self.api.root.get_resource(".well-known")
+        # Clients try one path or the other first; claude.ai starts with openid-configuration.
+        for name in ("oauth-authorization-server", "openid-configuration"):
+            self._static_method(
+                well_known.add_resource(name),
+                "GET",
+                document,
+                headers={"Cache-Control": "public, max-age=300"},
+                reason="Authorization server metadata must be readable before a client has a token. "
+                "Static JSON from a MOCK integration; no backend, no secrets.",
+            )
 
     def _static_method(
         self,

@@ -7,7 +7,8 @@ a folder.
 ```
 client ──TLS 1.3──▶ API Gateway (Regional, custom domain, WAF)
                      ├─ GET /.well-known/oauth-protected-resource/{name}/mcp   static JSON (MOCK)
-                     ├─ GET /.well-known/oauth-authorization-server            static JSON (MOCK)
+                     ├─ GET /.well-known/oauth-authorization-server            static JSON (MOCK),
+                     │      also at /.well-known/openid-configuration
                      └─ POST /{name}/mcp   Cognito authorizer, scope https://{domain}/{name}/mcp/invoke
                           ▼
                      Lambda (Python 3.13, arm64) per server

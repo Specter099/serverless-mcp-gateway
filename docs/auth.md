@@ -70,8 +70,8 @@ gateway serves its own, described next.
 
 ### Authorization server metadata (built)
 
-`GET /.well-known/oauth-authorization-server` returns static RFC 8414 metadata from a MOCK
-integration, and every server's protected resource metadata names the gateway as the
+`GET /.well-known/oauth-authorization-server` and `GET /.well-known/openid-configuration` return the
+same static metadata from MOCK integrations, because clients differ in which they try first, and every server's protected resource metadata names the gateway as the
 authorization server. The endpoints in it are Cognito's.
 
 `issuer` in that document is `https://{domain}`, because RFC 8414 requires it to match the URL the

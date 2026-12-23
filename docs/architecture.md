@@ -13,10 +13,10 @@ the gateway exists. The gateway stack imports the user pool (ARN and provider UR
 
 The REST API and the server functions share one stack on purpose. Spreading REST API methods
 across stacks causes dependency cycles and deployments that do not pick up new methods.
-The cost is CloudFormation's 500-resource limit per stack. The gateway stack has 27 shared
+The cost is CloudFormation's 500-resource limit per stack. The gateway stack has 29 shared
 resources, and each server adds 14 more (function, role, policy, log group, four API
-resources, three methods, permission, two alarms). Measured at synth: 41 resources with one
-server, 69 with three. That puts the ceiling near 33 servers. Plan for about 30 to leave room
+resources, three methods, permission, two alarms). Measured at synth: 43 resources with one
+server, 71 with three. That puts the ceiling near 33 servers. Plan for about 30 to leave room
 for resources added by `infra.py` hooks.
 
 ## Request path
@@ -66,8 +66,8 @@ API Gateway MOCK integration. No Lambda is involved.
 }
 ```
 
-Clients then read `GET /.well-known/oauth-authorization-server`, also static JSON from a MOCK
-integration. It points at Cognito's endpoints. [auth.md](auth.md#authorization-server-metadata-built)
+Clients then read `GET /.well-known/oauth-authorization-server` or
+`GET /.well-known/openid-configuration`, the same static JSON from MOCK integrations. It points at Cognito's endpoints. [auth.md](auth.md#authorization-server-metadata-built)
 explains why the gateway does not send clients to Cognito's own document.
 
 Edge `401`s come from API Gateway gateway responses, and those are API-wide, so they cannot name a

@@ -213,12 +213,13 @@ def test_only_post_reaches_a_function(gateway):
 
 
 def _authorization_server(template: Template) -> dict:
-    (method,) = [
-        m["Properties"]
+    documents = [
+        _static_document(m["Properties"])
         for logical_id, m in _resources(template, "AWS::ApiGateway::Method").items()
-        if "oauthauthorizationserver" in logical_id
+        if "oauthauthorizationserver" in logical_id or "openidconfiguration" in logical_id
     ]
-    return _static_document(method)
+    assert len(documents) == 2 and documents[0] == documents[1]
+    return documents[0]
 
 
 def test_authorization_server_metadata_lets_claude_identify_itself(gateway):
@@ -232,7 +233,7 @@ def test_authorization_server_metadata_lets_claude_identify_itself(gateway):
     assert document["authorization_endpoint"].endswith("/oauth2/authorize")
     assert document["token_endpoint"].endswith("/oauth2/token")
     assert document["jwks_uri"].endswith("/.well-known/jwks.json")
-    assert {f"https://{DOMAIN}/{name}/mcp/invoke" for name in SERVERS} <= set(document["scopes_supported"])
+    assert document["scopes_supported"] == [f"https://{DOMAIN}/{name}/mcp/invoke" for name in SERVERS]
     assert "registration_endpoint" not in document  # open registration stays off
 
 
