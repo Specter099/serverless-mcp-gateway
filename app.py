@@ -45,6 +45,7 @@ def build_app(
         config=config,
         servers=servers,
         user_pool=auth.user_pool,
+        login_url=auth.login_url,
         asset_root=assets,
         env=env,
     )

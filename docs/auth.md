@@ -16,6 +16,8 @@
   last 15 minutes and refresh tokens 30 days (configurable). Token revocation and
   `prevent_user_existence_errors` are on. Cognito does not force PKCE, but MCP clients
   are required to use it.
+- **A web ACL on the pool** (`enable_user_pool_waf`): 300 requests per address per 5 minutes, which
+  slows password and code guessing, plus the Amazon IP reputation and known-bad-inputs rules.
 
 ## Audience binding
 
@@ -37,11 +39,12 @@ over-asks for scopes.
 | Scope `.../{name}/mcp/invoke` | yes (`authorization_scopes` on the method) | yes (`AuthSettings.required_scopes` → `403 insufficient_scope`) |
 | `token_use == "access"` | n/a (scopes imply access token) | yes |
 | Audience == this server's URL | no | yes (SDK `validate_token_resource=True`; missing `aud` refused by the verifier too) |
+| `allowed_groups`, if the server sets it | no | yes (`403 insufficient_scope`) |
 | Response on failure | static `401`/`403` gateway response | `401`/`403` with `WWW-Authenticate` and `resource_metadata` |
 
 The function never skips its check on the grounds that the edge already ran: the edge
-does not check audience, and the function should not trust whoever invokes it.
-Verified in tests against `mcp` 2.3.0: with `validate_token_resource=True`, the SDK itself also
+does not check audience or groups, and the function should not trust whoever invokes it.
+Verified in tests against `mcp` 2.4.1: with `validate_token_resource=True`, the SDK itself also
 rejects a token whose reported resource is `None` (`tests/test_runtime.py`).
 
 No JWT parsing or crypto is hand-written. PyJWT does decoding and verification, and
@@ -49,38 +52,69 @@ No JWT parsing or crypto is hand-written. PyJWT does decoding and verification, 
 
 ## Client registration
 
-### v1: pre-registered client (built)
+### Claude: client ID metadata documents (built)
 
-Give MCP clients the `ClientId` output of the auth stack. The default callback URLs are:
+Claude publishes a metadata document and uses its URL as the client ID, so nobody has to copy
+one. `client_metadata_urls` in `gateway.toml` lists the two documents this repo accepts, one for
+claude.ai and its apps and one for Claude Code. The auth stack turns the list into a Cognito CIMD policy
+(`AWS::Cognito::CIMDPolicy`) that ties those URLs to the app client above. Lifetimes and scopes come
+from that client. Redirect URIs come from the document.
 
-- `http://localhost:6274/oauth/callback`: MCP Inspector.
-- `https://claude.ai/api/mcp/auth_callback`: taken from a public issue report. **Verify it
-  against Anthropic's current connector documentation before relying on it.**
+Cognito also accepts wildcard patterns, but this repo refuses them: anyone who can publish a
+page that matches one could present themselves as a client. An empty list turns the feature off.
 
-Add others in `gateway.toml` (`callback_urls`) and redeploy.
+Claude uses its document only if the authorization server metadata lists both
+`client_id_metadata_document_supported` and the `none` token endpoint auth method. Users report
+that Cognito's own document lacks the second (`anthropics/claude-ai-mcp` issue 1372), so the
+gateway serves its own, described next.
 
-### Client ID metadata documents (CIMD): post-deploy, not built
+### Authorization server metadata (built)
 
-Cognito supports CIMD on the Essentials and Plus plans, but `aws-cdk-lib` 2.278.0 has no
-construct or CloudFormation property for it, so this repo cannot manage it. If you want it,
-enable it after deploy in the Cognito console for the user pool. Treat it as drift outside
-CloudFormation, and record what you changed.
+`GET /.well-known/oauth-authorization-server` and `GET /.well-known/openid-configuration` return the
+same static metadata from MOCK integrations, because clients differ in which they try first, and every server's protected resource metadata names the gateway as the
+authorization server. The endpoints in it are Cognito's.
 
-### Dynamic client registration (DCR): post-deploy, off by default
+`issuer` in that document is `https://{domain}`, because RFC 8414 requires it to match the URL the
+document was looked up under, and the MCP SDK's client checks that. Tokens still carry
+Cognito's issuer in `iss`, which is what the edge authorizer and the function verify. MCP
+clients treat access tokens as opaque, so they do not compare the two.
 
-Also no CloudFormation/CDK support in 2.278.0. Per Cognito's documentation (Oct 2026) and a
-Nov 2026 write-up, DCR lives in the console under the user pool's **Applications → MCP
-authentication** settings. The registration endpoint is `/oauth2/register` on the managed login
-domain and is advertised as `registration_endpoint` in the OIDC discovery document. With open
-registration off, registration needs an access token with the `aws.cognito/dcr/register` scope.
+### Other clients: the pre-registered client (built)
 
-**Leave open registration off.** Anyone who can reach the domain could create clients, which
-leads to client sprawl. If you enable it, rate-limit `/oauth2/register` with WAF, and never allow
-`aws.cognito.signin.user.admin` or the client-credentials grant for anonymous registrants.
+Give them the `ClientId` output of the auth stack. The default callback URLs are
+`http://localhost:6274/oauth/callback` (MCP Inspector) and
+`https://claude.ai/api/mcp/auth_callback` (Claude, if you enter the client ID by hand). Add others in
+`gateway.toml` (`callback_urls`) and redeploy.
 
-Open report, unconfirmed: Claude may fall back to DCR against Cognito even when CIMD is enabled
-(`anthropics/claude-ai-mcp` issue 1372). If Claude fails to connect with DCR off, that is the
-first thing to check. See [live-verification.md](live-verification.md).
+### Dynamic client registration (DCR): off
+
+`aws-cdk-lib` 2.279.0 can configure it (`CfnUserPool.dcr_configuration`), and this repo leaves it
+off. With open registration, anyone who can reach the domain can create clients, and those
+count toward the pool's client quota. If you enable it, rate-limit `/oauth2/register` with WAF,
+and never allow `aws.cognito.signin.user.admin` or the client-credentials grant for anonymous
+registrants.
+
+## Who may use which server
+
+By default every user in the pool can use every server. To restrict one, list Cognito groups in its
+`server.toml`:
+
+```toml
+allowed_groups = ["admins"]
+```
+
+The auth stack creates the groups, and you add people to them:
+
+```bash
+aws cognito-idp admin-add-user-to-group --user-pool-id "$USER_POOL_ID" --username "user@example.org" --group-name admins
+```
+
+The function checks the token's `cognito:groups` claim. Anyone else gets `403 insufficient_scope`,
+and the log says why. A change of membership takes effect when the person's token is next
+refreshed, so within `access_token_minutes`. To cut someone off sooner, remove them and also
+sign them out with `admin-user-global-sign-out`.
+
+Set this for any server that hands out credentials or secrets.
 
 ## Users
 

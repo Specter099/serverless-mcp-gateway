@@ -14,6 +14,7 @@ No JWT crypto is written here; PyJWT does all of it.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import Any, Protocol
 
 import anyio.to_thread
@@ -61,11 +62,13 @@ class CognitoTokenVerifier:
         *,
         issuer: str,
         resource_url: str,
+        allowed_groups: Iterable[str] = (),
         key_source: SigningKeySource | None = None,
         leeway: int = LEEWAY_SECONDS,
     ) -> None:
         self.issuer = issuer
         self.resource_url = resource_url
+        self.allowed_groups = frozenset(allowed_groups)
         self.key_source = key_source or jwks_client_for(issuer)
         self.leeway = leeway
 
@@ -104,6 +107,11 @@ class CognitoTokenVerifier:
 
         scope_claim = claims.get("scope", "")
         scopes = scope_claim.split() if isinstance(scope_claim, str) else []
+        if self.allowed_groups and self.allowed_groups.isdisjoint(_groups(claims)):
+            # The token is genuine but this person may not use this server. Without scopes the
+            # SDK answers 403; refusing the token instead (401) would make clients sign in again.
+            logger.warning("refused sub=%s: not in a group this server allows", claims["sub"])
+            scopes = []
         return AccessToken(
             token=token,
             client_id=str(claims["client_id"]),
@@ -126,6 +134,11 @@ class CognitoTokenVerifier:
             first = aud[0]
             return first if isinstance(first, str) else None
         return None
+
+
+def _groups(claims: dict[str, Any]) -> list[str]:
+    groups = claims.get("cognito:groups")
+    return [g for g in groups if isinstance(g, str)] if isinstance(groups, list) else []
 
 
 def require_scope(name: str) -> None:

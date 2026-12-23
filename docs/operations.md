@@ -28,7 +28,7 @@ account and Region are in the environment.
    `STRICT` endpoint access mode takes about 15 minutes to be enforced.
 
 4. Create a user (see [auth.md](auth.md#users)) and connect a client to
-   `https://{domain}/{name}/mcp` with the `ClientId` output.
+   `https://{domain}/{name}/mcp`. Claude needs no client ID. Give other clients the `ClientId` output.
 
 5. Work through [live-verification.md](live-verification.md).
 
@@ -80,7 +80,7 @@ There is no dashboard in v1.
 - API Gateway REST integration timeout: 29 s by default, which is why `timeout_seconds` is capped at 29.
 - API Gateway payload: 10 MB. The SDK refuses bodies over 1 MiB, and WAF over `waf_max_body_kb`
   (16 KB by default; 32, 48 or 64 also raise WAF's inspection limit).
-- CloudFormation: 500 resources per stack, about 35 servers (see [architecture.md](architecture.md)).
+- CloudFormation: 500 resources per stack, about 33 servers (see [architecture.md](architecture.md)).
 - Cognito resource servers per pool and custom scopes per resource server have service quotas.
   Check them before going past a few dozen servers.
 - One `resource` per authorization request (Cognito), so clients authorize per server.
@@ -91,7 +91,9 @@ There is no dashboard in v1.
 | --- | --- |
 | `401` from the edge, function never invoked | Token missing, expired, an ID token, or lacking `.../{name}/mcp/invoke`. Check `authorizerError` in access logs. |
 | `401` from the function (`WWW-Authenticate` has `resource_metadata`) | Token has no `aud` (client did not send `resource`) or `aud` is another server. |
-| `403 insufficient_scope` from the function | Token lacks the scope. The client asked for the wrong scopes. |
+| `403 insufficient_scope` from the function | Token lacks the scope, or the user is not in the server's `allowed_groups`. The function log says `not in a group this server allows` for the second. |
+| `405` with `Allow: POST` | Normal for `GET` and `DELETE`: the server has no stream to open and no session to end. |
+| Claude asks for a client ID, or registration fails | Claude found no usable metadata document support. Check `https://{domain}/.well-known/oauth-authorization-server` and `client_metadata_urls`. |
 | `421 Invalid Host header` | The `Host` reaching the app is not `domain_name`. See live verification. |
 | `403 Invalid Origin header` | A browser client's `Origin` is not in `allowed_origins`. |
 | `400` with `HEADER_MISMATCH` | 2026-07-28 client sent `Mcp-Method`/`Mcp-Name` that disagree with the body. |

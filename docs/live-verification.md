@@ -17,14 +17,21 @@ values taken from current documentation and pinned, but not exercised.
       to the resource server whose identifier equals `resource`. Confirm that requesting
       `openid` plus the matching `invoke` scope succeeds, and see what happens when a client
       requests scopes for several servers at once.
-- [ ] **Claude connects with the pre-registered client**, with DCR off, using
-      `https://claude.ai/api/mcp/auth_callback`. Check whether Claude sends `resource`, and
-      whether it falls back to DCR (open report `anthropics/claude-ai-mcp` issue 1372).
+- [ ] **The CIMD policy deploys.** cdk-lib's bundled validator does not know
+      `AWS::Cognito::CIMDPolicy` yet and warns at synth.
+- [ ] **Claude connects without a client ID**, on claude.ai and in Claude Code. In the access log,
+      `clientId` should be the metadata document's URL. Check whether Claude sends `resource`.
+- [ ] **Claude connects with the client ID entered by hand**, using
+      `https://claude.ai/api/mcp/auth_callback`.
+- [ ] **`cognito:groups` is present in a token requested with `resource`**, and survives a refresh.
+      Cognito's documentation shows both claims in one sample token. Without it, `allowed_groups`
+      refuses everyone, which is the safe way to fail.
+- [ ] **The user pool web ACL does not block sign-in**, including a native client with a
+      `http://localhost` redirect URI.
 - [ ] **MCP Inspector connects** with `http://localhost:6274/oauth/callback`.
-- [ ] **Cognito's discovery document satisfies MCP clients.** Check
-      `{issuer}/.well-known/openid-configuration`, and in particular whether it lists
-      `code_challenge_methods_supported`. Recent MCP clients refuse servers that do not
-      advertise PKCE support.
+- [ ] **The gateway's authorization server metadata matches Cognito.** Compare
+      `https://{domain}/.well-known/oauth-authorization-server` with
+      `{issuer}/.well-known/openid-configuration`: the endpoints must be the same.
 - [ ] **Managed login branding** (`CfnManagedLoginBranding`, `use_cognito_provided_values`)
       deploys and the sign-in page renders, with TOTP enrolment on first sign-in.
 - [ ] Edge `401` gateway response carries the static `WWW-Authenticate` header, and clients
@@ -32,6 +39,7 @@ values taken from current documentation and pinned, but not exercised.
 
 ## Gateway and runtime
 
+- [ ] **`GET` and `DELETE` on `/{name}/mcp` return `405` with `Allow: POST`**, and no function runs.
 - [ ] **Both protocol eras work through API Gateway and the Web Adapter:** a 2026-07-28
       `server/discover`, `tools/list` and `tools/call`, and a 2025-06-18 `initialize` followed by
       `tools/call`, all against `https://{domain}/{name}/mcp`.

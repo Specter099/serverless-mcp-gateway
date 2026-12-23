@@ -42,6 +42,7 @@ def mint(
     iss: str = ISSUER,
     exp_offset: int = 900,
     signing_key: Any = None,
+    groups: list[str] | None = None,
     omit: tuple[str, ...] = (),
 ) -> str:
     now = int(time.time())
@@ -60,6 +61,8 @@ def mint(
         claims["aud"] = aud
     if scope is not None:
         claims["scope"] = scope
+    if groups is not None:
+        claims["cognito:groups"] = groups
     for key in omit:
         claims.pop(key, None)
     key = signing_key or _PRIVATE_KEY

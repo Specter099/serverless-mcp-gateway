@@ -208,7 +208,7 @@ class _NoAudienceVerifier:
 
 
 def test_sdk_resource_validation_rejects_missing_audience():
-    """Verified against mcp 2.3.0: validate_token_resource=True refuses resource=None.
+    """Verified against mcp 2.4.1: validate_token_resource=True refuses resource=None.
 
     The framework's verifier refuses such tokens too; this test pins the SDK
     behaviour so an SDK upgrade that changes it is noticed.

@@ -9,9 +9,10 @@ Out of scope for v1, roughly in priority order.
   flows work across Lambda instances.
 - **Machine clients** (client-credentials grant, `GetClientToken`). Note that Cognito cannot
   resource-bind M2M tokens, so these would need another audience strategy.
-- **CIMD and DCR as code** once CloudFormation supports them.
-- **WAF logging** to CloudWatch Logs or Firehose, and a WAF on the Cognito managed login domain.
-- **Per-tool authorization** beyond scopes (Cognito groups, Verified Permissions).
+- **WAF logging** to CloudWatch Logs or Firehose.
+- **cdk-nag 3.** It drops `NagSuppressions`, so `infra/nag.py` and `infra/auth_stack.py` need new code.
+  Dependabot skips it until then.
+- **Per-tool authorization** beyond scopes (Verified Permissions). Per-server groups are built.
 - **Identity federation** (SAML/OIDC IdPs into the pool).
 - **Dashboards** for per-server latency, errors and audit volume.
 - **Deploy pipeline** (CDK Pipelines or GitHub OIDC) with a manual approval.

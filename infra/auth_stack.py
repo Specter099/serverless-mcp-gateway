@@ -10,10 +10,12 @@ from constructs import Construct
 from infra.config import GatewayConfig
 from infra.constants import INVOKE_SCOPE
 from infra.servers import ServerSpec
+from infra.waf import add_user_pool_waf
 
 
 class AuthStack(Stack):
-    """User pool (Essentials, managed login), one resource server per MCP server, one public client.
+    """User pool (Essentials, managed login), one resource server per MCP server, one public client,
+    the groups servers restrict access to, and the policy that lets Claude identify itself.
 
     Resource server identifiers come from config (``https://{domain}/{name}/mcp``),
     so this stack never depends on the gateway stack.
@@ -65,6 +67,19 @@ class AuthStack(Stack):
                 },
             ],
         )
+
+        if config.enable_user_pool_waf:
+            add_user_pool_waf(self, self.user_pool)
+
+        # The groups named in any server's `allowed_groups`. Membership is managed by hand.
+        for group in sorted({g for spec in servers for g in spec.allowed_groups}):
+            cognito.CfnUserPoolGroup(
+                self,
+                f"Group-{group}",
+                user_pool_id=self.user_pool.user_pool_id,
+                group_name=group,
+                description="May use the MCP servers that list this group in allowed_groups",
+            )
 
         # One resource server per MCP server. The identifier is the server's
         # canonical URL so it can be the RFC 8707 `resource` (and token `aud`).
@@ -119,6 +134,19 @@ class AuthStack(Stack):
             prevent_user_existence_errors=True,
         )
 
+        # Clients that publish a metadata document (Claude does) sign in with its URL as their
+        # client ID. Only the listed URLs are accepted. Token lifetimes and scopes come from the
+        # client above; redirect URIs come from the document.
+        if config.client_metadata_urls:
+            cognito.CfnCIMDPolicy(
+                self,
+                "ClientMetadataPolicy",
+                user_pool_id=self.user_pool.user_pool_id,
+                client_id=self.client.user_pool_client_id,
+                policy_name=f"{config.name_prefix}-clients",
+                url_patterns=config.client_metadata_urls,
+            )
+
         branding = cognito.CfnManagedLoginBranding(
             self,
             "ManagedLoginBranding",
@@ -129,9 +157,9 @@ class AuthStack(Stack):
         branding.node.add_dependency(self.domain)
 
         self.issuer = f"https://{self.user_pool.user_pool_provider_url}"
-        base = self.domain.base_url()
+        self.login_url = self.domain.base_url()
         CfnOutput(self, "UserPoolId", value=self.user_pool.user_pool_id)
         CfnOutput(self, "ClientId", value=self.client.user_pool_client_id)
         CfnOutput(self, "Issuer", value=self.issuer)
-        CfnOutput(self, "AuthorizeEndpoint", value=f"{base}/oauth2/authorize")
-        CfnOutput(self, "TokenEndpoint", value=f"{base}/oauth2/token")
+        CfnOutput(self, "AuthorizeEndpoint", value=f"{self.login_url}/oauth2/authorize")
+        CfnOutput(self, "TokenEndpoint", value=f"{self.login_url}/oauth2/token")

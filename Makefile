@@ -54,7 +54,7 @@ diff: build ## cdk diff against the deployed stacks (needs AWS credentials)
 deploy: build ## Deploy both stacks (needs AWS credentials; run `cdk bootstrap` once first)
 	source $(VENV)/bin/activate && $(CDK) deploy --all --require-approval broadening $(CDK_CONFIG)
 
-destroy: ## Destroy both stacks (the user pool and KMS key are retained)
+destroy: build ## Destroy both stacks (the user pool and KMS key are retained)
 	source $(VENV)/bin/activate && $(CDK) destroy --all $(CDK_CONFIG)
 
 run: ## Run one server locally with auth off on 127.0.0.1:8000: make run SERVER=example

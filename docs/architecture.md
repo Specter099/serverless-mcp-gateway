@@ -4,19 +4,19 @@
 
 | Stack | Contents |
 | --- | --- |
-| `{prefix}-auth` | Cognito user pool (Essentials plan, managed login on a Cognito prefix domain), one resource server per MCP server, one public app client, managed login branding |
-| `{prefix}-gateway` | Regional REST API on the custom domain, ACM certificate and Route 53 alias (or an existing certificate), Cognito authorizer, per-server routes, protected-resource-metadata routes, request validator, gateway responses, the runtime layer, one Lambda + role + log group per server, WAF web ACL, alarm topic and alarms |
+| `{prefix}-auth` | Cognito user pool (Essentials plan, managed login on a Cognito prefix domain), one resource server per MCP server, one public app client, the CIMD policy for Claude, groups from `allowed_groups`, managed login branding, WAF web ACL |
+| `{prefix}-gateway` | Regional REST API on the custom domain, ACM certificate and Route 53 alias (or an existing certificate), Cognito authorizer, per-server routes, metadata routes (protected resource and authorization server), request validator, gateway responses, the runtime layer, one Lambda + role + log group per server, WAF web ACL, alarm topic and alarms |
 
 The auth stack does not depend on the gateway stack. Resource server identifiers are computed
 from `gateway.toml` (`https://{domain_name}/{name}/mcp`), so the gateway's URL is known before
-the gateway exists. The gateway stack imports the user pool (ARN and provider URL).
+the gateway exists. The gateway stack imports the user pool (ARN and provider URL) and its login domain.
 
 The REST API and the server functions share one stack on purpose. Spreading REST API methods
 across stacks causes dependency cycles and deployments that do not pick up new methods.
-The cost is CloudFormation's 500-resource limit per stack. The gateway stack has about 25
-shared resources, and each server adds 13 more (function, role, policy, log group, four API
-resources, two methods, permission, two alarms). Measured at synth: 38 resources with one
-server, 64 with three. That puts the ceiling near 35 servers. Plan for about 30 to leave room
+The cost is CloudFormation's 500-resource limit per stack. The gateway stack has 29 shared
+resources, and each server adds 14 more (function, role, policy, log group, four API
+resources, three methods, permission, two alarms). Measured at synth: 43 resources with one
+server, 71 with three. That puts the ceiling near 33 servers. Plan for about 30 to leave room
 for resources added by `infra.py` hooks.
 
 ## Request path
@@ -29,10 +29,11 @@ for resources added by `infra.py` hooks.
 3. The request validator requires an `Authorization` header and, for JSON bodies, a single
    JSON object with `"jsonrpc": "2.0"`.
 4. The Cognito authorizer validates the token and requires the scope
-   `https://{domain}/{name}/mcp/invoke`. A token for another server, an ID token or no token
+   `https://{domain}/{name}/mcp/invoke`. Only `POST` gets this far; API Gateway answers every other
+   method with a static `405`. A token for another server, an ID token or no token
    stops here with a `401` or `403`, and the function is never invoked.
 5. The Lambda proxy integration invokes that server's function. Its resource policy allows only
-   `.../{stage}/*/{name}/mcp`.
+   `.../{stage}/POST/{name}/mcp`.
 6. Inside the function, the [Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter)
    (layer, `AWS_LAMBDA_EXEC_WRAPPER=/opt/bootstrap`) has started `run.sh`, which runs uvicorn on
    `127.0.0.1:8080`. The adapter waits for `GET /healthz`, then turns each API Gateway event into
@@ -58,15 +59,16 @@ API Gateway MOCK integration. No Lambda is involved.
 ```json
 {
   "resource": "https://mcp.example.com/example/mcp",
-  "authorization_servers": ["https://cognito-idp.us-east-1.amazonaws.com/us-east-1_XXXX"],
+  "authorization_servers": ["https://mcp.example.com"],
   "scopes_supported": ["https://mcp.example.com/example/mcp/invoke"],
   "bearer_methods_supported": ["header"],
   "resource_name": "Example MCP server with echo and add tools"
 }
 ```
 
-Clients then read the authorization server metadata from Cognito
-(`{issuer}/.well-known/openid-configuration`).
+Clients then read `GET /.well-known/oauth-authorization-server` or
+`GET /.well-known/openid-configuration`, the same static JSON from MOCK integrations. It points at Cognito's endpoints. [auth.md](auth.md#authorization-server-metadata-built)
+explains why the gateway does not send clients to Cognito's own document.
 
 Edge `401`s come from API Gateway gateway responses, and those are API-wide, so they cannot name a
 per-server `resource_metadata` URL. They carry a static `WWW-Authenticate: Bearer error="invalid_token"`.
