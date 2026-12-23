@@ -1,7 +1,7 @@
 # Everything needed to lint, test and synthesize locally and in CI.
 # Regenerate the lock with `make lock`.
 -r runtime.in
-aws-cdk-lib>=2.278,<3
+aws-cdk-lib>=2.279,<3
 constructs>=10.3,<11
 cdk-nag>=2.27,<3
 pytest>=8,<10

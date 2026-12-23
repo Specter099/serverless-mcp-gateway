@@ -70,6 +70,38 @@ def test_manifest_rejects_unknown_keys_and_long_timeouts(tmp_path):
         load_server(_write(tmp_path / "b", 'name = "b"\ntimeout_seconds = 60\n'))
 
 
+def test_allowed_groups_are_read_from_the_manifest(tmp_path):
+    folder = _write(tmp_path / "alpha", 'name = "alpha"\nallowed_groups = ["admins", "on-call"]\n')
+    assert load_server(folder).allowed_groups == ("admins", "on-call")
+
+
+@pytest.mark.parametrize("value", ["[]", '"admins"', '["a,b"]', '["two words"]', '[""]'])
+def test_manifest_rejects_unusable_allowed_groups(tmp_path, value):
+    """An empty or misread list must fail the build, not quietly let everyone in."""
+    folder = _write(tmp_path / "alpha", f'name = "alpha"\nallowed_groups = {value}\n')
+    with pytest.raises(ValueError, match="allowed_groups|group name"):
+        load_server(folder)
+
+
+def test_allowed_groups_reach_cognito_and_the_function(tmp_path):
+    servers = tmp_path / "servers"
+    _write(servers / "alpha", 'name = "alpha"\nallowed_groups = ["admins", "on-call"]\n')
+    _write(servers / "beta", 'name = "beta"\nallowed_groups = ["admins"]\n')
+    _write(servers / "open", 'name = "open"\n')
+    built = stacks(tmp_path / "cdk", servers_dir=servers)
+
+    groups = Template.from_stack(built["mcp-auth"]).find_resources("AWS::Cognito::UserPoolGroup")
+    assert sorted(g["Properties"]["GroupName"] for g in groups.values()) == ["admins", "on-call"]
+
+    functions = Template.from_stack(built["mcp-gateway"]).find_resources("AWS::Lambda::Function")
+    variables = [f["Properties"]["Environment"]["Variables"] for f in functions.values()]
+    assert {v["MCP_SERVER_NAME"]: v["MCP_ALLOWED_GROUPS"] for v in variables} == {
+        "alpha": "admins,on-call",
+        "beta": "admins",
+        "open": "",
+    }
+
+
 def test_manifest_requires_server_py(tmp_path):
     with pytest.raises(ValueError, match="server.py"):
         load_server(_write(tmp_path / "alpha", 'name = "alpha"\n', server_py=False))
@@ -98,7 +130,7 @@ def test_new_server_is_discovered_and_synthesizes(tmp_path):
     )
     gateway.has_resource_properties(
         "AWS::ApiGateway::Method",
-        {"HttpMethod": "ANY", "AuthorizationScopes": ["https://mcp.example.com/weather-tools/mcp/invoke"]},
+        {"HttpMethod": "POST", "AuthorizationScopes": ["https://mcp.example.com/weather-tools/mcp/invoke"]},
     )
     gateway.resource_count_is("AWS::Lambda::Function", 2)
 

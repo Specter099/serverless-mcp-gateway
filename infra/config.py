@@ -35,6 +35,8 @@ class GatewayConfig:
     cognito_domain_prefix: str = ""
     callback_urls: list[str] = field(default_factory=list)
     logout_urls: list[str] = field(default_factory=list)
+    client_metadata_urls: list[str] = field(default_factory=list)
+    enable_user_pool_waf: bool = True
     access_token_minutes: int = 15
     id_token_minutes: int = 15
     refresh_token_days: int = 30
@@ -66,6 +68,13 @@ class GatewayConfig:
             raise ValueError(f"waf_max_body_kb must be one of {_WAF_BODY_KB}")
         if not self.callback_urls:
             raise ValueError("callback_urls must list at least one OAuth redirect URI")
+        if len(self.client_metadata_urls) > 5:
+            raise ValueError("client_metadata_urls: a Cognito CIMD policy takes at most 5 URLs")
+        for url in self.client_metadata_urls:
+            # Cognito also accepts wildcards. Anyone who can publish a page that matches one
+            # could then present themselves as a client, so only exact URLs are allowed here.
+            if not re.fullmatch(r"https://[a-z0-9.-]+/[^\s*?#]+", url):
+                raise ValueError(f"client_metadata_urls: {url!r} must be an exact https URL with a path")
         for minutes in (self.access_token_minutes, self.id_token_minutes):
             if not 5 <= minutes <= 1440:
                 raise ValueError("token lifetimes must be between 5 and 1440 minutes")

@@ -6,6 +6,8 @@ import json
 
 import pytest
 from aws_cdk.assertions import Annotations, Match, Template
+from mcp.client.auth.utils import should_use_client_metadata_url, validate_metadata_issuer
+from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 
 from infra.servers import discover
 from tests.cdk_helpers import stacks
@@ -88,6 +90,50 @@ def test_public_client_token_lifetimes_and_scopes(auth):
     assert len(scopes) == 1 + len(SERVERS)
 
 
+def test_only_claudes_exact_urls_may_be_client_ids(auth):
+    ((client_id, _),) = _resources(auth, "AWS::Cognito::UserPoolClient").items()
+    auth.has_resource_properties(
+        "AWS::Cognito::CIMDPolicy",
+        {
+            "ClientId": {"Ref": client_id},
+            "URLPatterns": [
+                "https://claude.ai/oauth/mcp-oauth-client-metadata",
+                "https://claude.ai/oauth/claude-code-client-metadata",
+            ],
+        },
+    )
+
+
+def test_client_metadata_documents_can_be_turned_off(tmp_path):
+    built = stacks(tmp_path, context={"client_metadata_urls": "[]"})
+    Template.from_stack(built["mcp-auth"]).resource_count_is("AWS::Cognito::CIMDPolicy", 0)
+    document = _authorization_server(Template.from_stack(built["mcp-gateway"]))
+    assert document["client_id_metadata_document_supported"] is False
+
+
+@pytest.mark.parametrize(
+    "url", ["http://claude.ai/x", "https://claude.ai/*", "https://*.example.com/x", "https://claude.ai/"]
+)
+def test_client_metadata_urls_must_be_exact(tmp_path, url):
+    with pytest.raises(ValueError, match="exact https URL"):
+        stacks(tmp_path, context={"client_metadata_urls": json.dumps([url])})
+
+
+def test_user_pool_waf(auth, tmp_path):
+    (acl,) = _resources(auth, "AWS::WAFv2::WebACL").values()
+    assert [rule["Name"] for rule in acl["Properties"]["Rules"]] == [
+        "RateLimitPerIp",
+        "AWSManagedRulesAmazonIpReputationList",
+        "AWSManagedRulesKnownBadInputsRuleSet",
+    ]
+    (association,) = _resources(auth, "AWS::WAFv2::WebACLAssociation").values()
+    assert "UserPool" in association["Properties"]["ResourceArn"]["Fn::GetAtt"][0]
+
+    without = stacks(tmp_path, context={"enable_user_pool_waf": "false"})
+    Template.from_stack(without["mcp-auth"]).resource_count_is("AWS::WAFv2::WebACL", 0)
+    _assert_no_nag_errors(without)
+
+
 def test_auth_outputs(auth):
     outputs = auth.to_json()["Outputs"]
     for key in ("UserPoolId", "ClientId", "Issuer", "AuthorizeEndpoint", "TokenEndpoint"):
@@ -130,7 +176,7 @@ def test_stage_logging_tracing_throttling(gateway):
 
 def test_each_server_method_uses_cognito_authorizer_with_its_scope(gateway):
     methods = _resources(gateway, "AWS::ApiGateway::Method")
-    server_methods = [m["Properties"] for m in methods.values() if m["Properties"]["HttpMethod"] == "ANY"]
+    server_methods = [m["Properties"] for m in methods.values() if m["Properties"]["HttpMethod"] == "POST"]
     assert len(server_methods) == len(SERVERS)
     scopes = sorted(m["AuthorizationScopes"][0] for m in server_methods)
     assert scopes == sorted(f"https://{DOMAIN}/{name}/mcp/invoke" for name in SERVERS)
@@ -145,23 +191,79 @@ def test_each_server_method_uses_cognito_authorizer_with_its_scope(gateway):
         assert method["RequestParameters"] == {"method.request.header.Authorization": True}
 
 
+def _static_document(method: dict) -> dict:
+    assert method["AuthorizationType"] == "NONE"
+    assert method["Integration"]["Type"] == "MOCK"
+    template = method["Integration"]["IntegrationResponses"][0]["ResponseTemplates"]["application/json"]
+    if isinstance(template, dict):  # a Fn::Join when it embeds values from the auth stack
+        template = "".join(p if isinstance(p, str) else "TOKEN" for p in template["Fn::Join"][1])
+    return json.loads(template)
+
+
+def test_only_post_reaches_a_function(gateway):
+    methods = [m["Properties"] for m in _resources(gateway, "AWS::ApiGateway::Method").values()]
+    assert {m["HttpMethod"] for m in methods if m["Integration"]["Type"] == "AWS_PROXY"} == {"POST"}
+    others = [m for m in methods if m["HttpMethod"] == "ANY"]
+    assert len(others) == len(SERVERS)
+    for method in others:
+        assert _static_document(method) == {"error": "method_not_allowed"}
+        (response,) = method["Integration"]["IntegrationResponses"]
+        assert response["StatusCode"] == "405"
+        assert response["ResponseParameters"] == {"method.response.header.Allow": "'POST'"}
+
+
+def _authorization_server(template: Template) -> dict:
+    (method,) = [
+        m["Properties"]
+        for logical_id, m in _resources(template, "AWS::ApiGateway::Method").items()
+        if "oauthauthorizationserver" in logical_id
+    ]
+    return _static_document(method)
+
+
+def test_authorization_server_metadata_lets_claude_identify_itself(gateway):
+    document = _authorization_server(gateway)
+    # RFC 8414: must equal the URL clients looked it up under, not Cognito's issuer.
+    assert document["issuer"] == f"https://{DOMAIN}"
+    # Claude needs both of these before it uses its metadata document.
+    assert document["client_id_metadata_document_supported"] is True
+    assert document["token_endpoint_auth_methods_supported"] == ["none"]
+    assert document["code_challenge_methods_supported"] == ["S256"]
+    assert document["authorization_endpoint"].endswith("/oauth2/authorize")
+    assert document["token_endpoint"].endswith("/oauth2/token")
+    assert document["jwks_uri"].endswith("/.well-known/jwks.json")
+    assert {f"https://{DOMAIN}/{name}/mcp/invoke" for name in SERVERS} <= set(document["scopes_supported"])
+    assert "registration_endpoint" not in document  # open registration stays off
+
+
+def test_the_mcp_client_accepts_our_metadata(gateway):
+    """The SDK's own parsing and issuer check, as a client runs them during discovery."""
+    (protected_resource,) = [
+        ProtectedResourceMetadata.model_validate(_static_document(m["Properties"]))
+        for logical_id, m in _resources(gateway, "AWS::ApiGateway::Method").items()
+        if "protectedresourceexample" in logical_id
+    ]
+    document = _authorization_server(gateway)
+    metadata = OAuthMetadata.model_validate(
+        {k: v.replace("TOKEN", "x.example.com") if isinstance(v, str) else v for k, v in document.items()}
+    )
+    validate_metadata_issuer(metadata, str(protected_resource.authorization_servers[0]))
+    assert should_use_client_metadata_url(metadata, "https://claude.ai/oauth/mcp-oauth-client-metadata")
+
+
 def test_metadata_route_is_public_mock_with_rfc9728_json(gateway):
     methods = _resources(gateway, "AWS::ApiGateway::Method")
-    prm = [m["Properties"] for m in methods.values() if m["Properties"]["HttpMethod"] == "GET"]
+    prm = [
+        m["Properties"]
+        for logical_id, m in methods.items()
+        if m["Properties"]["HttpMethod"] == "GET" and "protectedresource" in logical_id
+    ]
     assert len(prm) == len(SERVERS)
     for method in prm:
-        assert method["AuthorizationType"] == "NONE"
-        assert method["Integration"]["Type"] == "MOCK"
-        template = method["Integration"]["IntegrationResponses"][0]["ResponseTemplates"]["application/json"]
-        # The template is a Fn::Join because the issuer embeds the user pool's provider URL.
-        parts = template["Fn::Join"][1]
-        rendered = "".join(
-            p if isinstance(p, str) else "cognito-idp.us-east-1.amazonaws.com/POOL" for p in parts
-        )
-        document = json.loads(rendered)
+        document = _static_document(method)
         name = document["resource"].split("/")[3]
         assert document["resource"] == f"https://{DOMAIN}/{name}/mcp"
-        assert document["authorization_servers"] == ["https://cognito-idp.us-east-1.amazonaws.com/POOL"]
+        assert document["authorization_servers"] == [f"https://{DOMAIN}"]
         assert document["scopes_supported"][0] == f"https://{DOMAIN}/{name}/mcp/invoke"
         assert document["bearer_methods_supported"] == ["header"]
     paths = {r["Properties"]["PathPart"] for r in _resources(gateway, "AWS::ApiGateway::Resource").values()}
@@ -186,7 +288,7 @@ def test_lambda_permission_is_path_scoped(gateway):
     assert len(permissions) == len(SERVERS)  # no test-invoke permission
     for permission in permissions.values():
         source = permission["Properties"]["SourceArn"]["Fn::Join"][1]
-        assert source[-1] in {f"/*/{name}/mcp" for name in SERVERS}
+        assert source[-1] in {f"/POST/{name}/mcp" for name in SERVERS}
 
 
 def test_functions_use_web_adapter_and_pinned_runtime(gateway):

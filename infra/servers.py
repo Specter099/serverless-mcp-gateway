@@ -14,6 +14,8 @@ NAME_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 MAX_NAME_LENGTH = 32
 SCOPE_RE = re.compile(r"^[a-z][a-z0-9_.-]{0,63}$")
 PARAM_RE = re.compile(r"^/[A-Za-z0-9_.\-/]{1,1010}$")
+# Also keeps commas out: the names travel in one comma-separated variable.
+GROUP_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 RESERVED_NAMES = {"well-known", "healthz", "mcp"}
 # Environment keys the framework sets; a server may not override them.
 RESERVED_ENV_PREFIXES = ("MCP_", "AWS_", "LAMBDA_", "POWERTOOLS_", "_")
@@ -26,6 +28,7 @@ ALLOWED_KEYS = {
     "timeout_seconds",
     "reserved_concurrency",
     "scopes",
+    "allowed_groups",
     "parameters",
     "environment",
 }
@@ -51,6 +54,7 @@ class ServerSpec:
     timeout_seconds: int = 25
     reserved_concurrency: int | None = None
     scopes: tuple[str, ...] = ()
+    allowed_groups: tuple[str, ...] = ()
     parameters: tuple[str, ...] = ()
     environment: dict[str, str] = field(default_factory=dict, hash=False)
 
@@ -88,6 +92,13 @@ def load_server(folder: Path) -> ServerSpec:
     for scope in scopes:
         if not SCOPE_RE.match(scope) or scope == "invoke":
             raise ValueError(f"{where}: invalid or reserved scope {scope!r}")
+    allowed_groups = data.get("allowed_groups")
+    if allowed_groups is not None and (not isinstance(allowed_groups, list) or not allowed_groups):
+        raise ValueError(f"{where}: allowed_groups must list at least one group; omit it to allow every user")
+    allowed_groups = tuple(str(g) for g in allowed_groups or ())
+    for group in allowed_groups:
+        if not GROUP_RE.match(group):
+            raise ValueError(f"{where}: invalid group name {group!r}")
     parameters = tuple(str(p) for p in data.get("parameters", []))
     for param in parameters:
         if not PARAM_RE.match(param):
@@ -111,6 +122,7 @@ def load_server(folder: Path) -> ServerSpec:
         timeout_seconds=timeout,
         reserved_concurrency=int(reserved) if reserved is not None else None,
         scopes=scopes,
+        allowed_groups=allowed_groups,
         parameters=parameters,
         environment=environment,
     )

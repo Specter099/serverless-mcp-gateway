@@ -75,6 +75,7 @@ class McpServerFunction(Construct):
             "MCP_RESOURCE_URL": config.resource_url(spec.name),
             "MCP_REQUIRED_SCOPE": config.scope(spec.name),
             "MCP_ISSUER": issuer,
+            "MCP_ALLOWED_GROUPS": ",".join(spec.allowed_groups),
             "MCP_ALLOWED_HOSTS": config.domain_name,
             "MCP_ALLOWED_ORIGINS": ",".join(config.allowed_origins),
             "MCP_ALLOWED_PARAMETERS": ",".join(spec.parameters),

@@ -85,7 +85,10 @@ def create_server(
             raise ValueError("an issuer is required when auth is enabled")
         auth_kwargs = {
             "token_verifier": CognitoTokenVerifier(
-                issuer=settings.issuer, resource_url=settings.resource_url, key_source=key_source
+                issuer=settings.issuer,
+                resource_url=settings.resource_url,
+                allowed_groups=settings.allowed_groups,
+                key_source=key_source,
             ),
             "auth": AuthSettings(
                 issuer_url=settings.issuer,

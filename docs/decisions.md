@@ -5,7 +5,7 @@ building it.
 
 ## D1. Official MCP SDK on Lambda through the Lambda Web Adapter
 
-The repo contains no protocol code. `mcp` 2.3.0's `MCPServer.streamable_http_app(stateless_http=True,
+The repo contains no protocol code. `mcp` 2.4.1's `MCPServer.streamable_http_app(stateless_http=True,
 json_response=True)` serves the 2026-07-28 stateless protocol (per-request `_meta` envelope,
 `Mcp-Method`/`Mcp-Name` headers, `server/discover`, `resultType`) and the older handshake
 protocol from one endpoint. In-process tests confirm both. The adapter runs the unmodified
@@ -23,7 +23,7 @@ and the authenticated user is on `ctx.request.scope["user"]`.
 REST rather than HTTP API, because WAF attaches only to REST APIs and response streaming
 (planned) is REST-only. `disable_execute_api_endpoint=True`. TLS policy
 `SecurityPolicy_TLS13_1_2_PFS_PQ_2025_09` was chosen as the newest TLS 1.3-capable Regional
-policy in `aws-cdk-lib` 2.278.0 that keeps TLS 1.2 as the minimum. Enhanced policies require
+policy in `aws-cdk-lib` 2.278.0 (when it was chosen) that keeps TLS 1.2 as the minimum. Enhanced policies require
 an endpoint access mode, and `STRICT` was chosen.
 
 ## D3. Two token gates
@@ -36,9 +36,11 @@ cached `PyJWKClient`) plus SDK audience and scope enforcement. Neither trusts th
 Identifier `https://{domain}/{name}/mcp`, scope `invoke`. Derived from config so the auth stack
 is independent of the gateway stack. Custom domain required.
 
-## D5. One pre-registered public client; CIMD/DCR documented, not built
+## D5. One public client, shared through a CIMD policy; DCR off
 
-No CDK/CloudFormation support exists in 2.278.0. DCR stays off by default.
+`aws-cdk-lib` 2.279.0 added `CfnCIMDPolicy`, so Claude's metadata documents are allowed by exact URL and
+map to the one client. Other clients use its ID directly. DCR stays off: it lets strangers
+create clients.
 
 ## D6. Cognito Essentials with managed login
 
@@ -47,7 +49,8 @@ there is no self sign-up, and the pool is retained.
 
 ## D7. Static metadata from MOCK integrations
 
-There is no discovery Lambda. Gateway responses are API-wide, so edge `401`s cannot name
+There is no discovery Lambda. That includes the authorization server metadata: the gateway serves
+its own copy, because Cognito's does not tell clients that public clients are accepted. Gateway responses are API-wide, so edge `401`s cannot name
 per-server metadata, and clients use the well-known fallback.
 
 ## D8. Servers are folders
@@ -64,6 +67,18 @@ built with pip's cross-platform options from a hash-pinned lock.
 
 Audit middleware, SSM parameters, per-server roles, WAF (common rule set off), alarms,
 cdk-nag, and a pinned supply chain.
+
+## D11. Only POST reaches a server
+
+Every other method gets a static `405`. The transport is stateless, so there is no GET stream to
+open. `mcp` 2.3.0 opened one anyway and held it until the function timed out; 2.4.1 answers `405`
+itself, and the edge now does so without starting a function.
+
+## D12. Groups are checked in the function
+
+API Gateway's Cognito authorizer cannot check group membership. The function drops the scopes of a
+caller outside `allowed_groups`, so the SDK answers `403`. A `401` would make clients sign in
+again for nothing.
 
 ## Calls made during the build
 

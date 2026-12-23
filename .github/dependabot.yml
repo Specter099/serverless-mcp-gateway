@@ -7,6 +7,11 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # Version 3 drops NagSuppressions, which infra/ uses. Grouped with everything else,
+      # that failure blocked every other update.
+      - dependency-name: cdk-nag
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

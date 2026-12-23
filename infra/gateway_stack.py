@@ -32,6 +32,7 @@ from infra.constants import ARCHITECTURE, INVOKE_SCOPE, RUNTIME
 from infra.mcp_function import McpServerFunction
 from infra.nag import suppress
 from infra.servers import ServerSpec
+from infra.waf import managed_rule, rate_rule, visibility
 
 ACCESS_LOG_FORMAT = {
     "requestId": "$context.requestId",
@@ -77,6 +78,7 @@ class GatewayStack(Stack):
         config: GatewayConfig,
         servers: list[ServerSpec],
         user_pool: cognito.IUserPool,
+        login_url: str,
         asset_root: Path,
         **kwargs,
     ) -> None:
@@ -152,6 +154,7 @@ class GatewayStack(Stack):
             self.functions[spec.name] = fn
             self._server_route(spec, fn.function)
             self._metadata_route(spec)
+        self._authorization_server_route(servers, login_url)
 
         if config.enable_waf:
             self._waf()
@@ -238,7 +241,7 @@ class GatewayStack(Stack):
             scope_permission_to_method=True,
         )
         resource.add_method(
-            "ANY",
+            "POST",
             integration,
             authorizer=self.authorizer,
             authorization_type=apigw.AuthorizationType.COGNITO,
@@ -247,13 +250,22 @@ class GatewayStack(Stack):
             request_parameters={"method.request.header.Authorization": True},
             request_models={"application/json": self.jsonrpc_model},
         )
+        self._static_method(
+            resource,
+            "ANY",
+            {"error": "method_not_allowed"},
+            status="405",
+            headers={"Allow": "POST"},
+            reason="Every method except POST gets a static 405 from a MOCK integration. The stateless "
+            "transport has no GET stream or DELETE session, so nothing here reaches a server.",
+        )
 
     def _metadata_route(self, spec: ServerSpec) -> None:
         """RFC 9728 protected resource metadata, served as static JSON by a MOCK integration."""
         cfg = self.config
         document = {
             "resource": cfg.resource_url(spec.name),
-            "authorization_servers": [self.issuer],
+            "authorization_servers": [cfg.base_url],
             "scopes_supported": [cfg.scope(spec.name, s) for s in (INVOKE_SCOPE, *spec.scopes)],
             "bearer_methods_supported": ["header"],
         }
@@ -264,34 +276,82 @@ class GatewayStack(Stack):
             "oauth-protected-resource"
         )
         resource = prm_root.add_resource(spec.name).add_resource("mcp")
-        integration = apigw.MockIntegration(
-            request_templates={"application/json": '{"statusCode": 200}'},
-            passthrough_behavior=apigw.PassthroughBehavior.WHEN_NO_TEMPLATES,
-            integration_responses=[
-                apigw.IntegrationResponse(
-                    status_code="200",
-                    response_templates={"application/json": json.dumps(document)},
-                    response_parameters={
-                        "method.response.header.Cache-Control": "'public, max-age=300'",
-                    },
-                )
-            ],
-        )
-        method = resource.add_method(
+        self._static_method(
+            resource,
             "GET",
-            integration,
+            document,
+            headers={"Cache-Control": "public, max-age=300"},
+            reason="RFC 9728 protected resource metadata must be readable before a client has a token. "
+            "Static JSON from a MOCK integration; no backend, no secrets.",
+        )
+
+    def _authorization_server_route(self, servers: list[ServerSpec], login_url: str) -> None:
+        """RFC 8414 metadata for the user pool, served under the gateway's own URL.
+
+        Cognito's discovery document does not list ``none`` as a token endpoint auth method, and
+        Claude identifies itself with a client ID metadata document only when it finds both that
+        and ``client_id_metadata_document_supported``. ``issuer`` has to be the URL this document is
+        looked up under, or strict clients reject it. Tokens still carry Cognito's own issuer,
+        and that is what both token checks verify.
+        """
+        cfg = self.config
+        document = {
+            "issuer": cfg.base_url,
+            "authorization_endpoint": f"{login_url}/oauth2/authorize",
+            "token_endpoint": f"{login_url}/oauth2/token",
+            "revocation_endpoint": f"{login_url}/oauth2/revoke",
+            "jwks_uri": f"{self.issuer}/.well-known/jwks.json",
+            "scopes_supported": ["openid"]
+            + [cfg.scope(spec.name, s) for spec in servers for s in (INVOKE_SCOPE, *spec.scopes)],
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "code_challenge_methods_supported": ["S256"],
+            "token_endpoint_auth_methods_supported": ["none"],
+            "client_id_metadata_document_supported": bool(cfg.client_metadata_urls),
+        }
+        self._static_method(
+            self.api.root.get_resource(".well-known").add_resource("oauth-authorization-server"),
+            "GET",
+            document,
+            headers={"Cache-Control": "public, max-age=300"},
+            reason="RFC 8414 authorization server metadata must be readable before a client has a token. "
+            "Static JSON from a MOCK integration; no backend, no secrets.",
+        )
+
+    def _static_method(
+        self,
+        resource: apigw.IResource,
+        http_method: str,
+        body: dict,
+        *,
+        headers: dict[str, str],
+        reason: str,
+        status: str = "200",
+    ) -> None:
+        """A public method that API Gateway answers itself with fixed JSON."""
+        method = resource.add_method(
+            http_method,
+            apigw.MockIntegration(
+                request_templates={"application/json": json.dumps({"statusCode": int(status)})},
+                passthrough_behavior=apigw.PassthroughBehavior.WHEN_NO_TEMPLATES,
+                integration_responses=[
+                    apigw.IntegrationResponse(
+                        status_code=status,
+                        response_templates={"application/json": json.dumps(body)},
+                        response_parameters={
+                            f"method.response.header.{name}": f"'{value}'" for name, value in headers.items()
+                        },
+                    )
+                ],
+            ),
             authorization_type=apigw.AuthorizationType.NONE,
             method_responses=[
                 apigw.MethodResponse(
-                    status_code="200",
-                    response_parameters={"method.response.header.Cache-Control": True},
+                    status_code=status,
+                    response_parameters={f"method.response.header.{name}": True for name in headers},
                     response_models={"application/json": apigw.Model.EMPTY_MODEL},
                 )
             ],
-        )
-        reason = (
-            "RFC 9728 protected resource metadata must be readable before a client has a token. "
-            "Static JSON from a MOCK integration; no backend, no secrets."
         )
         suppress(method, "AwsSolutions-APIG4", reason)
         suppress(method, "AwsSolutions-COG4", reason)
@@ -323,45 +383,15 @@ class GatewayStack(Stack):
 
     def _waf(self) -> None:
         cfg = self.config
-
-        def visibility(name: str) -> wafv2.CfnWebACL.VisibilityConfigProperty:
-            return wafv2.CfnWebACL.VisibilityConfigProperty(
-                cloud_watch_metrics_enabled=True, metric_name=name, sampled_requests_enabled=True
-            )
-
-        def managed(priority: int, name: str) -> wafv2.CfnWebACL.RuleProperty:
-            return wafv2.CfnWebACL.RuleProperty(
-                name=name,
-                priority=priority,
-                override_action=wafv2.CfnWebACL.OverrideActionProperty(none={}),
-                statement=wafv2.CfnWebACL.StatementProperty(
-                    managed_rule_group_statement=wafv2.CfnWebACL.ManagedRuleGroupStatementProperty(
-                        vendor_name="AWS", name=name
-                    )
-                ),
-                visibility_config=visibility(name),
-            )
-
-        block = wafv2.CfnWebACL.RuleActionProperty(block={})
         body_limit = cfg.waf_max_body_kb * 1024
         rules = [
-            wafv2.CfnWebACL.RuleProperty(
-                name="RateLimitPerIp",
-                priority=0,
-                action=block,
-                statement=wafv2.CfnWebACL.StatementProperty(
-                    rate_based_statement=wafv2.CfnWebACL.RateBasedStatementProperty(
-                        aggregate_key_type="IP", limit=cfg.waf_rate_limit_per_5_min
-                    )
-                ),
-                visibility_config=visibility("RateLimitPerIp"),
-            ),
-            managed(1, "AWSManagedRulesAmazonIpReputationList"),
-            managed(2, "AWSManagedRulesKnownBadInputsRuleSet"),
+            rate_rule(0, cfg.waf_rate_limit_per_5_min),
+            managed_rule(1, "AWSManagedRulesAmazonIpReputationList"),
+            managed_rule(2, "AWSManagedRulesKnownBadInputsRuleSet"),
             wafv2.CfnWebACL.RuleProperty(
                 name="BodySizeLimit",
                 priority=3,
-                action=block,
+                action=wafv2.CfnWebACL.RuleActionProperty(block={}),
                 statement=wafv2.CfnWebACL.StatementProperty(
                     size_constraint_statement=wafv2.CfnWebACL.SizeConstraintStatementProperty(
                         comparison_operator="GT",

@@ -46,6 +46,7 @@ memory_mb = 512                    # 128-10240
 timeout_seconds = 25               # 1-29 (API Gateway's integration timeout is 29 s)
 reserved_concurrency = 5           # optional
 scopes = ["read", "write"]         # optional extra scopes (see below)
+allowed_groups = ["admins"]        # optional: only these Cognito groups may use the server
 parameters = ["/mcp/weather-tools/api-key"]  # SSM parameters this server may read
 
 [environment]                      # optional, non-secret only
@@ -55,6 +56,9 @@ UNITS = "metric"
 Discovery rejects unknown keys. It also rejects environment keys that start with `MCP_`, `AWS_`,
 `LAMBDA_`, `POWERTOOLS_` or `_`, and keys that look like secrets (`*TOKEN*`, `*SECRET*`,
 `*PASSWORD*`, `*API_KEY*` and similar).
+
+Without `allowed_groups`, every user in the pool can use the server. Set it for anything that returns
+credentials or private data. [auth.md](auth.md#who-may-use-which-server) shows how to add people.
 
 ## 4. Secrets
 

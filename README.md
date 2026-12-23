@@ -7,18 +7,21 @@ a folder.
 ```
 client ──TLS 1.3──▶ API Gateway (Regional, custom domain, WAF)
                      ├─ GET /.well-known/oauth-protected-resource/{name}/mcp   static JSON (MOCK)
-                     └─ ANY /{name}/mcp   Cognito authorizer, scope https://{domain}/{name}/mcp/invoke
+                     ├─ GET /.well-known/oauth-authorization-server            static JSON (MOCK)
+                     └─ POST /{name}/mcp   Cognito authorizer, scope https://{domain}/{name}/mcp/invoke
                           ▼
                      Lambda (Python 3.13, arm64) per server
                        Lambda Web Adapter ─▶ uvicorn ─▶ official MCP SDK (mcp v2, stateless)
                                                        second token check incl. audience
 ```
 
-- Servers use the official MCP Python SDK (`mcp` 2.3.0). The framework adds no protocol code.
+- Servers use the official MCP Python SDK (`mcp` 2.4.1). The framework adds no protocol code.
   One endpoint serves both the stateless 2026-07-28 protocol and the older handshake protocol.
 - Two token checks: the API Gateway Cognito authorizer checks the server's scope at the edge,
   and the function verifies the token again (signature, issuer, expiry, `token_use`, audience,
   scope).
+- Claude connects without a client ID. A server can be limited to Cognito groups with one line in
+  its `server.toml`.
 - Each server gets its own Lambda function, IAM role, log group and Cognito resource server.
   The resource server identifier is the server's URL, which is also the token audience.
 - Each tool call produces one audit event, holding an argument digest and never the arguments.

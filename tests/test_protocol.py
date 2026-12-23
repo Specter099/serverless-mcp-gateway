@@ -8,12 +8,20 @@ import pytest
 from starlette.testclient import TestClient
 
 from mcp_gateway import auth as auth_module
+from mcp_gateway import create_server
 from mcp_gateway.loader import load_server
+from mcp_gateway.settings import GatewaySettings
 from tests.mcp_client import LEGACY, MODERN, legacy, modern
 from tests.tokens import DOMAIN, ISSUER, RESOURCE, StaticKeySource, mint
 
 ROOT = Path(__file__).resolve().parent.parent
 PATH = "/example/mcp"
+ENV = {
+    "MCP_SERVER_NAME": "example",
+    "MCP_RESOURCE_URL": RESOURCE,
+    "MCP_ISSUER": ISSUER,
+    "MCP_ALLOWED_HOSTS": DOMAIN,
+}
 
 
 @pytest.fixture
@@ -23,12 +31,7 @@ def audit_events():
 
 @pytest.fixture
 def server(monkeypatch, audit_events):
-    for key, value in {
-        "MCP_SERVER_NAME": "example",
-        "MCP_RESOURCE_URL": RESOURCE,
-        "MCP_ISSUER": ISSUER,
-        "MCP_ALLOWED_HOSTS": DOMAIN,
-    }.items():
+    for key, value in ENV.items():
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("MCP_AUTH_DISABLED", raising=False)
     monkeypatch.setitem(auth_module._JWKS_CLIENTS, ISSUER, StaticKeySource())
@@ -182,18 +185,22 @@ def test_missing_argument_rejected(client):
 # --- auth at the function -----------------------------------------------------
 
 
-def _assert_bearer_challenge(response, status: int, error: str):
+def _assert_bearer_challenge(response, status: int, error: str | None):
     assert response.status_code == status, response.text
     challenge = response.headers["www-authenticate"]
     assert challenge.startswith("Bearer ")
-    assert f'error="{error}"' in challenge
+    if error is None:
+        assert "error=" not in challenge
+    else:
+        assert f'error="{error}"' in challenge
     assert (
         f'resource_metadata="https://{DOMAIN}/.well-known/oauth-protected-resource/example/mcp"' in challenge
     )
 
 
 def test_no_token_401_with_www_authenticate(client):
-    _assert_bearer_challenge(modern(client, PATH, "tools/list"), 401, "invalid_token")
+    # RFC 6750 section 3.1: no error code when the request carried no credentials.
+    _assert_bearer_challenge(modern(client, PATH, "tools/list"), 401, None)
 
 
 def test_wrong_audience_rejected(client):
@@ -249,3 +256,43 @@ def test_oversized_body_rejected(client):
     big = {"name": "echo", "arguments": {"text": "x" * (1024 * 1024 + 10)}}
     response = modern(client, PATH, "tools/call", big, token=mint(), name="echo")
     assert response.status_code == 413
+
+
+# --- allowed_groups -----------------------------------------------------------
+
+
+@pytest.fixture
+def grouped_client():
+    settings = GatewaySettings.from_env({**ENV, "MCP_ALLOWED_GROUPS": "admins,on-call"})
+    server = create_server("example", settings=settings, key_source=StaticKeySource())
+
+    @server.tool()
+    def ping() -> str:
+        return "pong"
+
+    with TestClient(server.asgi_app(), base_url=f"https://{DOMAIN}") as client:
+        yield client
+
+
+def test_member_of_an_allowed_group_can_call_tools(grouped_client):
+    token = mint(groups=["other", "on-call"])
+    res = result(modern(grouped_client, PATH, "tools/call", {"name": "ping"}, token=token, name="ping"))
+    assert res["content"][0]["text"] == "pong"
+
+
+@pytest.mark.parametrize("groups", [None, [], ["other"], ["Admins"], "admins"])
+def test_everyone_else_gets_403(grouped_client, groups):
+    response = modern(grouped_client, PATH, "tools/list", token=mint(groups=groups))
+    _assert_bearer_challenge(response, 403, "insufficient_scope")
+
+
+def test_without_allowed_groups_membership_does_not_matter(client):
+    assert result(modern(client, PATH, "tools/list", token=mint(groups=[])))["tools"]
+
+
+def test_get_does_not_hold_a_stream_open(client):
+    """SDK 2.3 kept an authenticated GET open, which a Lambda pays for until its timeout."""
+    response = client.get(
+        PATH, headers={"Authorization": f"Bearer {mint()}", "Accept": "text/event-stream", "Host": DOMAIN}
+    )
+    assert response.status_code == 405

@@ -47,6 +47,8 @@ class GatewaySettings:
     issuer: str | None
     """Cognito issuer, ``https://cognito-idp.{region}.amazonaws.com/{pool-id}``."""
     required_scope: str | None = None
+    allowed_groups: list[str] = field(default_factory=list)
+    """Cognito groups that may use this server. Empty means every user in the pool."""
     allowed_hosts: list[str] = field(default_factory=list)
     allowed_origins: list[str] = field(default_factory=list)
     allowed_parameters: list[str] = field(default_factory=list)
@@ -77,6 +79,7 @@ class GatewaySettings:
             resource_url=resource_url,
             issuer=env.get("MCP_ISSUER") or None,
             required_scope=env.get("MCP_REQUIRED_SCOPE") or None,
+            allowed_groups=_csv(env.get("MCP_ALLOWED_GROUPS")),
             allowed_hosts=hosts,
             allowed_origins=_csv(env.get("MCP_ALLOWED_ORIGINS")),
             allowed_parameters=_csv(env.get("MCP_ALLOWED_PARAMETERS")),

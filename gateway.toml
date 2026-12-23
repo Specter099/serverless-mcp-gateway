@@ -39,9 +39,15 @@ manage_api_gateway_account_role = true
 cognito_domain_prefix = ""
 callback_urls = [
   "http://localhost:6274/oauth/callback",       # MCP Inspector
-  "https://claude.ai/api/mcp/auth_callback",    # Claude: verify against Anthropic's connector docs
+  "https://claude.ai/api/mcp/auth_callback",    # Claude, when you enter the client ID by hand
 ]
 logout_urls = []
+# Clients that may sign in with their published metadata document as the client ID, so nobody
+# has to copy a client ID. Exact https URLs, at most 5. [] turns this off.
+client_metadata_urls = [
+  "https://claude.ai/oauth/mcp-oauth-client-metadata",     # claude.ai and the Claude apps
+  "https://claude.ai/oauth/claude-code-client-metadata",   # Claude Code
+]
 access_token_minutes = 15
 id_token_minutes = 15
 refresh_token_days = 30
@@ -59,6 +65,7 @@ allowed_origins = []
 # --- WAF --------------------------------------------------------------------
 enable_waf = true
 waf_rate_limit_per_5_min = 600   # per client IP
+enable_user_pool_waf = true      # a second web ACL, on sign-in; billed separately
 waf_max_body_kb = 16             # 16, 32, 48 or 64
 
 # --- Alarms -----------------------------------------------------------------
