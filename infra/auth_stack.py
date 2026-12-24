@@ -156,7 +156,7 @@ class AuthStack(Stack):
         )
         branding.node.add_dependency(self.domain)
 
-        self.issuer = f"https://{self.user_pool.user_pool_provider_url}"
+        self.issuer = self.user_pool.user_pool_provider_url  # starts with https://
         self.login_url = self.domain.base_url()
         CfnOutput(self, "UserPoolId", value=self.user_pool.user_pool_id)
         CfnOutput(self, "ClientId", value=self.client.user_pool_client_id)
