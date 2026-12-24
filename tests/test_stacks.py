@@ -409,3 +409,19 @@ def test_every_suppression_has_a_specific_reason(built):
         for resource in template["Resources"].values():
             for rule in resource.get("Metadata", {}).get("cdk_nag", {}).get("rules_to_suppress", []):
                 assert len(rule["reason"]) >= 40, rule
+
+
+def test_issuer_is_the_pools_provider_url_unchanged(tmp_path):
+    """Cognito's ProviderURL already starts with https://; adding it again breaks every sign-in."""
+    built = stacks(tmp_path)
+    auth = Template.from_stack(built["mcp-auth"]).to_json()
+    issuer = auth["Outputs"]["Issuer"]["Value"]
+    assert issuer["Fn::GetAtt"][1] == "ProviderURL"
+
+    functions = Template.from_stack(built["mcp-gateway"]).find_resources("AWS::Lambda::Function")
+    issuers = [
+        f["Properties"]["Environment"]["Variables"]["MCP_ISSUER"]
+        for f in functions.values()
+        if "MCP_ISSUER" in f["Properties"].get("Environment", {}).get("Variables", {})
+    ]
+    assert issuers and all("https://" not in json.dumps(i) for i in issuers)

@@ -84,7 +84,7 @@ class GatewayStack(Stack):
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
         self.config = config
-        self.issuer = f"https://{user_pool.user_pool_provider_url}"
+        self.issuer = user_pool.user_pool_provider_url  # starts with https://
         retention = _retention(config.log_retention_days)
 
         domain = self._domain()
