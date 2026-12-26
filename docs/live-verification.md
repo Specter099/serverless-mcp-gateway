@@ -37,6 +37,9 @@ values taken from current documentation and pinned, but not exercised.
 - [ ] Edge `401` gateway response carries the static `WWW-Authenticate` header, and clients
       still find the metadata through the well-known fallback.
 
+- [ ] **Passkeys.** `AddPasskeyUrl` registers one after a password sign-in, the next sign-in offers it, and
+      it is not followed by a TOTP prompt. Also check the sign-in Claude opens, which uses the CIMD client ID.
+
 ## Gateway and runtime
 
 - [ ] **`GET` and `DELETE` on `/{name}/mcp` return `405` with `Allow: POST`**, and no function runs.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from aws_cdk import Acknowledgment, Aws, CfnOutput, Duration, Fn, RemovalPolicy, Stack, Validations
 from aws_cdk import aws_cognito as cognito
 from cdk_nag import NagSuppressions
@@ -32,6 +34,7 @@ class AuthStack(Stack):
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
+        domain_prefix = config.cognito_domain_prefix or Fn.join("-", [config.name_prefix, Aws.ACCOUNT_ID])
         self.user_pool = cognito.UserPool(
             self,
             "UserPool",
@@ -52,9 +55,20 @@ class AuthStack(Stack):
                 require_symbols=True,
                 temp_password_validity=Duration.days(3),
             ),
+            # A passkey can replace the password and the TOTP code. Cognito requires a second kind of
+            # first factor next to it, and a passkey can only be added after signing in another way.
+            sign_in_policy=cognito.SignInPolicy(
+                allowed_first_auth_factors=cognito.AllowedFirstAuthFactors(password=True, passkey=True)
+            ),
+            passkey_relying_party_id=f"{domain_prefix}.auth.{self.region}.amazoncognito.com",
+            passkey_user_verification=cognito.PasskeyUserVerification.REQUIRED,
             account_recovery=cognito.AccountRecovery.EMAIL_ONLY,
             deletion_protection=True,
             removal_policy=RemovalPolicy.RETAIN,
+        )
+        # Without this a passkey counts as one factor, which a pool that requires MFA refuses.
+        self.user_pool.node.default_child.web_authn_factor_configuration = (
+            "MULTI_FACTOR_WITH_USER_VERIFICATION"
         )
         NagSuppressions.add_resource_suppressions(
             self.user_pool,
@@ -106,7 +120,6 @@ class AuthStack(Stack):
             self.scopes[spec.name] = config.scope(spec.name)
             oauth_scopes += [cognito.OAuthScope.resource_server(server, s) for s in scope_defs]
 
-        domain_prefix = config.cognito_domain_prefix or Fn.join("-", [config.name_prefix, Aws.ACCOUNT_ID])
         self.domain = self.user_pool.add_domain(
             "Domain",
             cognito_domain=cognito.CognitoDomainOptions(domain_prefix=domain_prefix),
@@ -119,7 +132,7 @@ class AuthStack(Stack):
             "McpClient",
             user_pool_client_name=f"{config.name_prefix}-mcp-client",
             generate_secret=False,
-            auth_flows=cognito.AuthFlow(user_srp=True),
+            auth_flows=cognito.AuthFlow(user=True, user_srp=True),  # user: the sign-in that offers passkeys
             supported_identity_providers=[cognito.UserPoolClientIdentityProvider.COGNITO],
             o_auth=cognito.OAuthSettings(
                 flows=cognito.OAuthFlows(authorization_code_grant=True),
@@ -169,4 +182,11 @@ class AuthStack(Stack):
         CfnOutput(self, "ClientId", value=self.client.user_pool_client_id)
         CfnOutput(self, "Issuer", value=self.issuer)
         CfnOutput(self, "AuthorizeEndpoint", value=f"{self.login_url}/oauth2/authorize")
+        CfnOutput(
+            self,
+            "AddPasskeyUrl",
+            description="Open in the browser you just signed in with, to add a passkey",
+            value=f"{self.login_url}/passkeys/add?client_id={self.client.user_pool_client_id}"
+            f"&redirect_uri={quote(config.callback_urls[-1], safe='')}",
+        )
         CfnOutput(self, "TokenEndpoint", value=f"{self.login_url}/oauth2/token")
