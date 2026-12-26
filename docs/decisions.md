@@ -10,7 +10,7 @@ json_response=True)` serves the 2026-07-28 stateless protocol (per-request `_met
 `Mcp-Method`/`Mcp-Name` headers, `server/discover`, `resultType`) and the older handshake
 protocol from one endpoint. In-process tests confirm both. The adapter runs the unmodified
 ASGI app under uvicorn. Python 3.13 on arm64. The runtime is one constant in
-`infra/constants.py`.
+`mcp_gateway_cdk/constants.py`.
 
 *Build-time findings:* `FastMCP` is now `mcp.server.mcpserver.MCPServer`. With
 `validate_token_resource=True`, the SDK's bearer backend refuses a token whose resource is
@@ -79,6 +79,12 @@ itself, and the edge now does so without starting a function.
 API Gateway's Cognito authorizer cannot check group membership. The function drops the scopes of a
 caller outside `allowed_groups`, so the SDK answers `403`. A `401` would make clients sign in
 again for nothing.
+
+## D13. Installable as a package
+
+A server that belongs to another repo (the pipeline console, for example) lives there and imports
+this one, so its code is not copied here and the framework is not copied there. `build_app` and `build` take
+the other repo's `servers_dir`; settings are a `GatewayConfig` object.
 
 ## Calls made during the build
 

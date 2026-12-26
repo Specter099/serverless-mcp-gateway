@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from aws_cdk.assertions import Template
 
-from infra.servers import discover, load_server, validate_name
+from mcp_gateway_cdk.servers import discover, load_server, validate_name
 from scripts.new_server import create
 from tests.cdk_helpers import stacks
 

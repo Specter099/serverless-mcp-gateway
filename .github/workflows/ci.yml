@@ -51,6 +51,20 @@ jobs:
       # account/region, so no AWS credentials are involved.
       - run: make synth
 
+  # Other repos install this one with pip (docs/using-as-a-package.md), possibly on Python 3.12.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet ".[runtime]"
+      # From another directory, so the installed package is used and not the checkout.
+      - run: cd /tmp && /tmp/venv/bin/python -c "import mcp_gateway, mcp_gateway_cdk.app, mcp_gateway_cdk.build as b; b.build_layer(b.Path('out'))"
+
   audit:
     runs-on: ubuntu-latest
     steps:

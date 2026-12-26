@@ -9,7 +9,7 @@ from aws_cdk.assertions import Annotations, Match, Template
 from mcp.client.auth.utils import should_use_client_metadata_url, validate_metadata_issuer
 from mcp.shared.auth import OAuthMetadata, ProtectedResourceMetadata
 
-from infra.servers import discover
+from mcp_gateway_cdk.servers import discover
 from tests.cdk_helpers import stacks
 
 DOMAIN = "mcp.example.com"

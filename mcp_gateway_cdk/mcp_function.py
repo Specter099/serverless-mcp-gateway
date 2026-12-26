@@ -11,10 +11,10 @@ from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from constructs import Construct
 
-from infra.config import GatewayConfig
-from infra.constants import APP_PORT, ARCHITECTURE, HEALTH_PATH, RUNTIME
-from infra.nag import suppress
-from infra.servers import ServerSpec
+from mcp_gateway_cdk.config import GatewayConfig
+from mcp_gateway_cdk.constants import APP_PORT, ARCHITECTURE, HEALTH_PATH, RUNTIME
+from mcp_gateway_cdk.nag import suppress
+from mcp_gateway_cdk.servers import ServerSpec
 
 
 class McpServerFunction(Construct):
@@ -104,7 +104,7 @@ class McpServerFunction(Construct):
         suppress(
             self.function,
             "AwsSolutions-L1",
-            "The runtime is pinned in infra/constants.py (RUNTIME) to the Python version the "
+            "The runtime is pinned in mcp_gateway_cdk/constants.py (RUNTIME) to the Python version the "
             "layer is built and tested for; cdk-nag flags anything older than the newest enum.",
         )
         suppress(

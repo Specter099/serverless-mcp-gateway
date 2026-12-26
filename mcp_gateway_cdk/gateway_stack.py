@@ -27,12 +27,12 @@ from aws_cdk import aws_sns_subscriptions as subscriptions
 from aws_cdk import aws_wafv2 as wafv2
 from constructs import Construct
 
-from infra.config import GatewayConfig
-from infra.constants import ARCHITECTURE, INVOKE_SCOPE, RUNTIME
-from infra.mcp_function import McpServerFunction
-from infra.nag import suppress
-from infra.servers import ServerSpec
-from infra.waf import managed_rule, rate_rule, visibility
+from mcp_gateway_cdk.config import GatewayConfig
+from mcp_gateway_cdk.constants import ARCHITECTURE, INVOKE_SCOPE, RUNTIME
+from mcp_gateway_cdk.mcp_function import McpServerFunction
+from mcp_gateway_cdk.nag import suppress
+from mcp_gateway_cdk.servers import ServerSpec
+from mcp_gateway_cdk.waf import managed_rule, rate_rule, visibility
 
 ACCESS_LOG_FORMAT = {
     "requestId": "$context.requestId",

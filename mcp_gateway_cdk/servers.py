@@ -7,7 +7,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from infra.config import ROOT
+from mcp_gateway_cdk.config import ROOT
 
 SERVERS_DIR = ROOT / "servers"
 NAME_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
