@@ -42,9 +42,9 @@ aws-cdk-lib==2.279.0 \
     # via
     #   -r dev.in
     #   cdk-nag
-aws-lambda-powertools==3.42.1 \
-    --hash=sha256:a6c625329d8e3cc01b83b2971e04c043ccbe5db8b687917283836229cc313c12 \
-    --hash=sha256:b277b47738af3da87de44de67c6ad63061f123b2d1235bf93a1afa6ac530337a
+aws-lambda-powertools==3.42.2 \
+    --hash=sha256:11cca1f954ca502fea57aaeaed6121139daa95207529693b2f9a42c04fba4a01 \
+    --hash=sha256:2594d79e9dfc343cf993b1ae65f60bc5491790d4121a20a9bc0cba9e036cb22c
     # via -r runtime.in
 bandit==1.9.4 \
     --hash=sha256:b589e5de2afe70bd4d53fa0c1da6199f4085af666fde00e8a034f152a52cd628 \
@@ -54,9 +54,9 @@ boolean-py==5.0 \
     --hash=sha256:60cbc4bad079753721d32649545505362c754e121570ada4658b852a3a318d95 \
     --hash=sha256:ef28a70bd43115208441b53a045d1549e2f0ec6e3d08a9d142cbc41c1938e8d9
     # via license-expression
-boto3==1.45.5 \
-    --hash=sha256:2c409a88c1da3402fbd6d0db87dc4bd77d0815b4ae95f9dc8a79cd7164900b82 \
-    --hash=sha256:f1f254d8a83fcc177244188361172ebfc33a6de4b033523b9a233f8f73a722b8
+boto3==1.45.7 \
+    --hash=sha256:b9d0a13ee218f57a56d29d179af3d1f32b44ee60780cab62594648bb99a881eb \
+    --hash=sha256:dca529420c690925ab33b4ff2e1e73902800ffd2dc97a2306f9c00685d14b2cd
     # via -r dev.in
 botocore==1.45.7 \
     --hash=sha256:792a8b1e0bb8b8468be4f75520410ab484f39d17a735eff4ea3a1c84388da3e6 \
