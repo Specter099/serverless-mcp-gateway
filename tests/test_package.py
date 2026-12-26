@@ -70,3 +70,14 @@ def test_the_runtime_extra_matches_the_layer():
     lines = (ROOT / "requirements" / "runtime.in").read_text().splitlines()
     wanted = [line for line in lines if line and not line.startswith("#")]
     assert PYPROJECT["project"]["optional-dependencies"]["runtime"] == wanted
+
+
+def test_it_synthesizes_where_validation_warnings_are_errors(tmp_path, servers_dir):
+    """Repos that import this may set the strict switch; the stacks must still pass."""
+    app = build_app(
+        env=ENV,
+        context={"@aws-cdk/core:validateAgainstDefaultRules": True},
+        servers_dir=servers_dir,
+        asset_root=fake_assets(tmp_path / "assets", servers_dir),
+    )
+    assert len(app.synth().stacks) == 2

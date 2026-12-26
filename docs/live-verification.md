@@ -18,7 +18,7 @@ values taken from current documentation and pinned, but not exercised.
       `openid` plus the matching `invoke` scope succeeds, and see what happens when a client
       requests scopes for several servers at once.
 - [ ] **The CIMD policy deploys.** cdk-lib's bundled validator does not know
-      `AWS::Cognito::CIMDPolicy` yet and warns at synth.
+      `AWS::Cognito::CIMDPolicy` yet; that one finding is acknowledged in `auth_stack.py`.
 - [ ] **Claude connects without a client ID**, on claude.ai and in Claude Code. In the access log,
       `clientId` should be the metadata document's URL. Check whether Claude sends `resource`.
 - [ ] **Claude connects with the client ID entered by hand**, using

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from aws_cdk import Aws, CfnOutput, Duration, Fn, RemovalPolicy, Stack
+from aws_cdk import Acknowledgment, Aws, CfnOutput, Duration, Fn, RemovalPolicy, Stack, Validations
 from aws_cdk import aws_cognito as cognito
 from cdk_nag import NagSuppressions
 from constructs import Construct
@@ -138,13 +138,20 @@ class AuthStack(Stack):
         # client ID. Only the listed URLs are accepted. Token lifetimes and scopes come from the
         # client above; redirect URIs come from the document.
         if config.client_metadata_urls:
-            cognito.CfnCIMDPolicy(
+            policy = cognito.CfnCIMDPolicy(
                 self,
                 "ClientMetadataPolicy",
                 user_pool_id=self.user_pool.user_pool_id,
                 client_id=self.client.user_pool_client_id,
                 policy_name=f"{config.name_prefix}-clients",
                 url_patterns=config.client_metadata_urls,
+            )
+            # Apps that turn CDK's validation warnings into errors could not synthesize otherwise.
+            Validations.of(policy).acknowledge(
+                Acknowledgment(
+                    id="CloudFormation-Validate::F3006",
+                    reason="AWS::Cognito::CIMDPolicy is newer than the resource list in cdk-lib's validator.",
+                )
             )
 
         branding = cognito.CfnManagedLoginBranding(
