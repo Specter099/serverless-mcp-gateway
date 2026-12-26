@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from infra.servers import validate_name  # noqa: E402
+from mcp_gateway_cdk.servers import validate_name  # noqa: E402
 
 TEMPLATE = ROOT / "templates" / "server"
 PLACEHOLDER = "__NAME__"

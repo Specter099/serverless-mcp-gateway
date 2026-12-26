@@ -14,6 +14,13 @@ from aws_cdk import App
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "gateway.toml"
+# OAuth redirect URIs: MCP Inspector, and Claude when the client ID is entered by hand.
+DEFAULT_CALLBACK_URLS = ("http://localhost:6274/oauth/callback", "https://claude.ai/api/mcp/auth_callback")
+# Claude's metadata documents: claude.ai and the Claude apps, then Claude Code.
+CLAUDE_METADATA_URLS = (
+    "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    "https://claude.ai/oauth/claude-code-client-metadata",
+)
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 _WAF_BODY_KB = (16, 32, 48, 64)
 
@@ -33,9 +40,9 @@ class GatewayConfig:
     log_retention_days: int = 30
     manage_api_gateway_account_role: bool = True
     cognito_domain_prefix: str = ""
-    callback_urls: list[str] = field(default_factory=list)
+    callback_urls: list[str] = field(default_factory=lambda: list(DEFAULT_CALLBACK_URLS))
     logout_urls: list[str] = field(default_factory=list)
-    client_metadata_urls: list[str] = field(default_factory=list)
+    client_metadata_urls: list[str] = field(default_factory=lambda: list(CLAUDE_METADATA_URLS))
     enable_user_pool_waf: bool = True
     access_token_minutes: int = 15
     id_token_minutes: int = 15

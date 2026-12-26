@@ -74,15 +74,20 @@ make new-server NAME=my-tools
 
 Then edit `servers/my-tools/server.py`. See [docs/adding-a-server.md](docs/adding-a-server.md).
 
+## Use it from another repo
+
+Another repo can keep its MCP server next to the code it belongs to and install this repo as a
+package for everything else. See [docs/using-as-a-package.md](docs/using-as-a-package.md).
+
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `app.py`, `infra/` | CDK app: config loading, server discovery, auth and gateway stacks |
+| `app.py`, `mcp_gateway_cdk/` | CDK app: config loading, server discovery, asset build, auth and gateway stacks |
 | `runtime/mcp_gateway/` | Runtime library in the Lambda layer: `create_server`, token verifier, audit, parameters |
 | `servers/<name>/` | One MCP server each (`server.py`, `server.toml`, optional `infra.py`, `requirements.txt`) |
 | `templates/server/` | What `make new-server` copies |
-| `scripts/` | `build.py` (layer and function assets, no Docker), `new_server.py` |
+| `scripts/` | `build.py` (runs `mcp_gateway_cdk/build.py`, no Docker), `new_server.py` |
 | `requirements/` | `*.in` inputs and hash-pinned `*.txt` lockfiles |
 | `gateway.toml` | Deployment config (placeholders) |
 | `tests/` | Runtime, protocol, CDK assertion and cdk-nag tests |
@@ -96,6 +101,7 @@ Then edit `servers/my-tools/server.py`. See [docs/adding-a-server.md](docs/addin
 
 - [Architecture](docs/architecture.md)
 - [Adding a server](docs/adding-a-server.md)
+- [Using it as a package](docs/using-as-a-package.md)
 - [Auth](docs/auth.md): Cognito, scopes, audience, client registration (CIMD and DCR)
 - [Security](docs/security.md): what the framework covers, what you must do, what is not covered
 - [Operations](docs/operations.md): deploy, users, logs, alarms, limits

@@ -10,7 +10,7 @@ CDK := npx --yes aws-cdk@$(CDK_CLI_VERSION)
 CDK_CONFIG := $(if $(CONFIG),-c config=$(CONFIG),)
 # Credential-free synth: dummy account/region unless the caller sets real ones.
 SYNTH_ENV := CDK_DEFAULT_ACCOUNT=$${CDK_DEFAULT_ACCOUNT:-123456789012} CDK_DEFAULT_REGION=$${CDK_DEFAULT_REGION:-us-east-1}
-LINT_PATHS := app.py infra runtime scripts servers templates tests
+LINT_PATHS := app.py mcp_gateway_cdk runtime scripts servers templates tests
 
 .PHONY: help setup lock build lint audit test synth bootstrap diff deploy destroy run new-server clean
 
@@ -33,7 +33,7 @@ build: ## Build the Lambda layer (linux/aarch64, cp313) and function assets into
 lint: ## ruff (lint + format check) and bandit
 	$(VENV)/bin/ruff check $(LINT_PATHS)
 	$(VENV)/bin/ruff format --check $(LINT_PATHS)
-	$(VENV)/bin/bandit -q -c pyproject.toml -r app.py infra runtime scripts servers
+	$(VENV)/bin/bandit -q -c pyproject.toml -r app.py mcp_gateway_cdk runtime scripts servers
 
 audit: ## pip-audit both lockfiles (needs network)
 	$(VENV)/bin/pip-audit --progress-spinner off --require-hashes --disable-pip -r requirements/runtime.txt

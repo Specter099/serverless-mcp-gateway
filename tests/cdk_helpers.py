@@ -7,7 +7,7 @@ from pathlib import Path
 import aws_cdk as cdk
 
 from app import build_app
-from infra.servers import discover
+from mcp_gateway_cdk.servers import discover
 
 ENV = cdk.Environment(account="123456789012", region="us-east-1")
 

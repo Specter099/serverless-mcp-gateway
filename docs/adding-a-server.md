@@ -102,6 +102,7 @@ and allows the app client to request it. To enforce it in a tool:
 ```python
 from mcp_gateway import require_scope
 
+
 @mcp.tool()
 def delete_report(report_id: str) -> str:
     require_scope("write")  # returns a tool error unless the token carries .../write

@@ -10,7 +10,7 @@ Out of scope for v1, roughly in priority order.
 - **Machine clients** (client-credentials grant, `GetClientToken`). Note that Cognito cannot
   resource-bind M2M tokens, so these would need another audience strategy.
 - **WAF logging** to CloudWatch Logs or Firehose.
-- **cdk-nag 3.** It drops `NagSuppressions`, so `infra/nag.py` and `infra/auth_stack.py` need new code.
+- **cdk-nag 3.** It drops `NagSuppressions`, so `mcp_gateway_cdk/nag.py` and `mcp_gateway_cdk/auth_stack.py` need new code.
   Dependabot skips it until then.
 - **Per-tool authorization** beyond scopes (Verified Permissions). Per-server groups are built.
 - **Identity federation** (SAML/OIDC IdPs into the pool).

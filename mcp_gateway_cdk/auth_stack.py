@@ -7,10 +7,10 @@ from aws_cdk import aws_cognito as cognito
 from cdk_nag import NagSuppressions
 from constructs import Construct
 
-from infra.config import GatewayConfig
-from infra.constants import INVOKE_SCOPE
-from infra.servers import ServerSpec
-from infra.waf import add_user_pool_waf
+from mcp_gateway_cdk.config import GatewayConfig
+from mcp_gateway_cdk.constants import INVOKE_SCOPE
+from mcp_gateway_cdk.servers import ServerSpec
+from mcp_gateway_cdk.waf import add_user_pool_waf
 
 
 class AuthStack(Stack):
