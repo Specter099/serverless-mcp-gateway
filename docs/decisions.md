@@ -44,7 +44,8 @@ create clients.
 
 ## D6. Cognito Essentials with managed login
 
-Essentials is the minimum plan for the MCP-related features. MFA is required (TOTP only),
+Essentials is the minimum plan for the MCP-related features. MFA is required (TOTP, or a passkey
+that verifies the person),
 there is no self sign-up, and the pool is retained.
 
 ## D7. Static metadata from MOCK integrations
@@ -85,6 +86,12 @@ again for nothing.
 A server that belongs to another repo (the pipeline console, for example) lives there and imports
 this one, so its code is not copied here and the framework is not copied there. `build_app` and `build` take
 the other repo's `servers_dir`; settings are a `GatewayConfig` object.
+
+## D14. Passkeys next to password and TOTP
+
+`WebAuthnFactorConfiguration` is `MULTI_FACTOR_WITH_USER_VERIFICATION`, so MFA stays required and a passkey
+satisfies it alone. Client certificates (mTLS) were considered: Claude's hosted apps do not list them as a
+supported sign-in, and API Gateway applies them to the whole domain.
 
 ## Calls made during the build
 
