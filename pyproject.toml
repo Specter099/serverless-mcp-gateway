@@ -14,7 +14,7 @@ dependencies = ["aws-cdk-lib>=2.279,<3", "constructs>=10.3,<11", "cdk-nag>=2.27,
 
 [project.optional-dependencies]
 # To import a server outside Lambda (tests, local runs). Same lines as requirements/runtime.in.
-runtime = ["mcp==2.4.1", "PyJWT[crypto]>=2.10,<3", "aws-lambda-powertools>=3.42.1,<4"]
+runtime = ["mcp==2.4.1", "PyJWT[crypto]>=2.10,<3", "aws-lambda-powertools>=3.42.2,<4"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["mcp_gateway_cdk", "runtime/mcp_gateway"]
