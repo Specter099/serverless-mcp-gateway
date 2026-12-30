@@ -64,6 +64,26 @@ def test_user_pool_essentials_mfa_no_self_signup(auth):
     auth.has_resource("AWS::Cognito::UserPool", {"DeletionPolicy": "Retain", "UpdateReplacePolicy": "Retain"})
 
 
+def test_a_passkey_can_replace_password_and_code(auth):
+    (pool,) = _resources(auth, "AWS::Cognito::UserPool").values()
+    properties = pool["Properties"]
+    assert sorted(properties["Policies"]["SignInPolicy"]["AllowedFirstAuthFactors"]) == [
+        "PASSWORD",
+        "WEB_AUTHN",
+    ]
+    # MFA is required, so a passkey has to verify the person and count as both factors
+    assert properties["WebAuthnUserVerification"] == "required"
+    assert properties["WebAuthnFactorConfiguration"] == "MULTI_FACTOR_WITH_USER_VERIFICATION"
+    # A passkey works only on this host. Changing it makes everyone register again.
+    (domain,) = _resources(auth, "AWS::Cognito::UserPoolDomain").values()
+    host = {"Fn::Join": ["", [domain["Properties"]["Domain"], ".auth.us-east-1.amazoncognito.com"]]}
+    assert properties["WebAuthnRelyingPartyID"] == host
+    auth.has_resource_properties(
+        "AWS::Cognito::UserPoolClient", {"ExplicitAuthFlows": Match.array_with(["ALLOW_USER_AUTH"])}
+    )
+    assert "/passkeys/add?client_id=" in json.dumps(auth.find_outputs("AddPasskeyUrl"))
+
+
 def test_managed_login(auth):
     auth.has_resource_properties("AWS::Cognito::UserPoolDomain", {"ManagedLoginVersion": 2})
     auth.has_resource_properties("AWS::Cognito::ManagedLoginBranding", {"UseCognitoProvidedValues": True})

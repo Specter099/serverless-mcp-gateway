@@ -5,7 +5,8 @@
 - **One user pool** (`{prefix}-auth`) on the **Essentials** feature plan with managed login
   (`ManagedLoginVersion.NEWER_MANAGED_LOGIN`) on a Cognito prefix domain
   (`{prefix}-{account-id}.auth.{region}.amazoncognito.com` unless `cognito_domain_prefix` is set).
-  Self sign-up is off. TOTP MFA is required. Passwords must be at least 14 characters with
+  Self sign-up is off. MFA is required: a password plus a TOTP code, or
+  a passkey. Passwords must be at least 14 characters with
   all four character classes. Recovery is by email only. Deletion protection is on, and the
   pool is retained if the stack is deleted.
 - **One resource server per MCP server.** Its identifier is the server's canonical URL,
@@ -126,6 +127,20 @@ aws cognito-idp admin-create-user --user-pool-id "$USER_POOL_ID" --username "use
 ```
 
 On first sign-in through managed login, the user sets a password and enrols a TOTP device.
+
+### Passkeys
+
+A passkey (Face ID, Touch ID, a security key) then replaces both. It has to verify the person, so it
+counts as MFA. Cognito does not let anyone start with one, and does not offer one to users an
+administrator created, so add it by hand:
+
+1. Sign in once with the password and code, for example by connecting Claude.
+2. In the same browser, open the `AddPasskeyUrl` output of the auth stack and follow the prompts. The page
+   it returns to afterwards belongs to a client that did not ask for it, so an error there is expected.
+
+The password and code stay as the way back in: Cognito requires another factor next to passkeys.
+Passkeys are bound to the managed login host name. Changing `name_prefix` or `cognito_domain_prefix` after
+people have registered makes them register again.
 
 ## Local development
 
